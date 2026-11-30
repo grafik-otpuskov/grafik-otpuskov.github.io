@@ -334,8 +334,18 @@ export async function requestPasswordReset(email) {
 // от перебора адресов (Authentication → Settings → «Email enumeration protection»).
 // По умолчанию защита включена, и updateEmail отвечает auth/operation-not-allowed —
 // тогда меняем почту штатным письмом-подтверждением (verifyBeforeUpdateEmail).
-// Запоминаем блокировку, чтобы не дёргать заведомо неуспешный вызов каждый раз.
-let directEmailChangeBlocked = false;
+// Блокировку запоминаем (в том числе между загрузками), чтобы не дёргать
+// заведомо неуспешный вызов каждый раз.
+const DIRECT_EMAIL_BLOCKED_KEY = 'vacationEmailDirectBlocked';
+
+let directEmailChangeBlocked = (() => {
+    try { return localStorage.getItem(DIRECT_EMAIL_BLOCKED_KEY) === '1'; } catch (error) { return false; }
+})();
+
+function markDirectEmailChangeBlocked() {
+    directEmailChangeBlocked = true;
+    try { localStorage.setItem(DIRECT_EMAIL_BLOCKED_KEY, '1'); } catch (error) { /* не критично */ }
+}
 
 // Держим почту в документе доступа в актуальном виде: оттуда её берут
 // «Письмо для пароля» и колонка «Почта» в админке.
@@ -379,7 +389,7 @@ export async function changeLoginEmail(newEmail, currentPassword) {
         } catch (error) {
             const code = (error && error.code) || 'auth-error';
             if (code !== 'auth/operation-not-allowed') return { ok: false, reason: code };
-            directEmailChangeBlocked = true;
+            markDirectEmailChangeBlocked();
         }
     }
 
