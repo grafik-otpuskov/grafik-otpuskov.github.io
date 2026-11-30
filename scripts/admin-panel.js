@@ -168,7 +168,7 @@ function rowHtml(user) {
             <td><select class="year-select admin-table__role" id="role-${escapeHtml(user.id)}">${options}</select></td>
             <td class="admin-table__actions">
                 <button type="button" class="btn btn_small" id="reset-${escapeHtml(user.id)}">Письмо для пароля</button>
-                ${accountOf(user.id) ? `<button type="button" class="btn btn_small" id="unbind-${escapeHtml(user.id)}">Отвязать</button>` : ''}
+                ${(accountOf(user.id) || user.claimedBy) ? `<button type="button" class="btn btn_small" id="unbind-${escapeHtml(user.id)}">Освободить</button>` : ''}
                 <button type="button" class="btn btn_small admin-table__delete" id="delete-${escapeHtml(user.id)}">Удалить</button>
             </td>
         </tr>
@@ -325,19 +325,22 @@ async function changeRole(user, role) {
     }
 }
 
-// Отвязка: аккаунт остаётся, но карточка больше не закреплена за ним
+// Освобождение карточки: снимаем метку владельца и отвязываем аккаунты.
+// Работает и для «фантомных» привязок — когда аккаунта уже нет, а метка осталась.
 async function unbindUser(user) {
-    if (!accountOf(user.id)) return;
-    if (!confirm(`Отвязать аккаунт «${user.name}» от карточки?\n\nЧеловек сможет привязаться заново (к своей или к другой карточке).`)) return;
+    if (!accountOf(user.id) && !user.claimedBy) return;
+
+    if (!confirm(`Освободить карточку «${user.name}»?\n\nПривязка будет снята, человек сможет привязаться заново.`)) return;
 
     try {
         await detachEmployeeFromAccount(user.id, state.year);
         delete accessByEmployee[user.id];
+        delete user.claimedBy;
         renderUsers();
-        showNoticeLong(`Аккаунт «${user.name}» отвязан от карточки`);
+        showNoticeLong(`Карточка «${user.name}» освобождена`);
     } catch (error) {
-        console.error('[admin] не удалось отвязать карточку:', error);
-        setStatus(`Не удалось отвязать: ${error.message}`, true);
+        console.error('[admin] не удалось освободить карточку:', error);
+        setStatus(`Не удалось освободить: ${error.message}`, true);
     }
 }
 

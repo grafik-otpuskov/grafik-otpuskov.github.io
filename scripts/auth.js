@@ -460,7 +460,7 @@ export async function detachEmployeeFromAccount(employeeId, year) {
         await window.firestore.setDoc(docRef(ACCESS_COLLECTION, uid), { employeeId: '' }, { merge: true });
     }
 
-    // Освобождаем карточку, чтобы она снова появилась в списке привязки
+    // Метку владельца снимаем всегда — даже если связанного аккаунта уже нет
     if (year) {
         try {
             await window.firestore.setDoc(
@@ -470,6 +470,7 @@ export async function detachEmployeeFromAccount(employeeId, year) {
             );
         } catch (error) {
             console.warn('[auth] не удалось снять метку карточки:', error);
+            return { ok: false, reason: 'claim-failed' };
         }
     }
 
