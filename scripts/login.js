@@ -1073,18 +1073,20 @@ if (isAuthenticated()) {
     window.location.replace('index.html');
 } else {
     // Подставляем почту, которой входили в прошлый раз — набирать заново не нужно
+    let lastEmail = '';
+
     try {
-        const lastEmail = localStorage.getItem(LAST_EMAIL_KEY) || '';
-        if (lastEmail) {
-            el('email-input').value = lastEmail;
-            el('email-password').focus();
-            showStep(stepEmail);
-            return;
-        }
+        lastEmail = localStorage.getItem(LAST_EMAIL_KEY) || '';
     } catch (error) {
         console.warn('[login] не удалось прочитать сохранённую почту:', error);
     }
 
     showStep(stepEmail);
-    el('email-input').focus();
+
+    if (lastEmail) {
+        el('email-input').value = lastEmail;
+        el('email-password').focus();
+    } else {
+        el('email-input').focus();
+    }
 }
