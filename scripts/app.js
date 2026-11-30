@@ -7,7 +7,7 @@ import { initGroupsUI } from './groups.js';
 import { renderUserCard, scheduleSave, getGroupEyeState } from './user-card.js';
 import { updateCalendarVacations as renderCalendarVacations } from './calendar-grid.js';
 import { getIconEye, getIconEyeOff, canReorder } from './utils.js';
-import { clearSession, getCurrentUserId, isAdmin, isAuthenticated, loadAdminIds, restoreAuthSession } from './auth.js';
+import { clearSession, getCurrentUserId, isAdmin, isAuthenticated, loadAdminIds, restoreAuthSession, signOutNow } from './auth.js';
 import { isGroupHidden, isUserHidden, setUserHidden, toggleGroupHidden, isGroupCollapsed, setGroupCollapsed, toggleGroupCollapsed, getPersonalOrder, setPersonalOrder, applyFirstRunCollapsedGroups } from './view-prefs.js';
 import { initProfileModal, openProfileModal } from './profile-modal.js';
 import { updateUserChip, initUserChip } from './user-chip.js';
@@ -563,7 +563,8 @@ document.getElementById('btn-add-user').addEventListener('click', async () => {
 
 document.getElementById('btn-logout').addEventListener('click', async () => {
     logEvent({ action: 'auth.logout', message: 'Вышел из системы' });
-    clearSession();
+    // Выходим и из Firebase, иначе автовход вернёт человека обратно
+    await signOutNow();
     window.location.href = 'login.html';
 });
 
