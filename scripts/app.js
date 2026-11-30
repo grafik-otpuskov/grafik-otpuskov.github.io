@@ -660,16 +660,11 @@ function bootApp() {
     });
 }
 
-// Вход восстанавливается сам: Firebase помнит сессию браузера, поэтому пароль
-// спрашиваем только после «Выйти» или в другом браузере
-if (isAuthenticated()) {
-    bootApp();
-} else {
-    restoreAuthSession().then(session => {
-        if (session) {
-            bootApp();
-        } else {
-            window.location.replace('login.html');
-        }
-    });
-}
+// Сессию всегда восстанавливаем из базы: так роль и привязка к карточке не устаревают
+restoreAuthSession().then(session => {
+    if (session) {
+        bootApp();
+    } else {
+        window.location.replace('login.html');
+    }
+});
