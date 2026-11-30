@@ -448,6 +448,15 @@ export async function attachEmployeeToSelf(employeeId) {
     return { ok: true };
 }
 
+// Отвязка карточки от аккаунта (администратор): человек сможет привязаться заново
+export async function detachEmployeeFromAccount(employeeId) {
+    const uid = await findAccessKeyByEmployee(employeeId);
+    if (!uid) return { ok: false, reason: 'no-account' };
+
+    await window.firestore.setDoc(docRef(ACCESS_COLLECTION, uid), { employeeId: '' }, { merge: true });
+    return { ok: true, uid };
+}
+
 // --- кто из сотрудников администратор (для значков в интерфейсе) ---
 
 let adminIds = null;

@@ -8,7 +8,7 @@
 import { state } from './state.js';
 import {
     ROLES, ROLE_LABELS, listAccessRecords, setEmployeeRole, sendResetForEmployee,
-    deleteAccessByEmployee, setTeamPassword, setAdminPassword, hasAdminPassword
+    deleteAccessByEmployee, detachEmployeeFromAccount, setTeamPassword, setAdminPassword, hasAdminPassword
 } from './auth.js';
 import { showNoticeLong } from './notice.js';
 
@@ -145,9 +145,10 @@ function rowHtml(user) {
             <td>${escapeHtml(groupNames[user.groupId] || 'Без группы')}</td>
             <td>${escapeHtml(profile.email || '—')}</td>
             <td><select class="year-select admin-table__role" id="role-${escapeHtml(user.id)}">${options}</select></td>
-            <td>${hasPassword(user.id) ? 'есть' : 'нет'}</td>
+            <td>${accountOf(user.id) ? escapeHtml(((access[accountOf(user.id).uid] || {}).email) || 'есть') : 'нет'}</td>
             <td class="admin-table__actions">
                 <button type="button" class="btn btn_small" id="reset-${escapeHtml(user.id)}">Письмо для пароля</button>
+                ${accountOf(user.id) ? `<button type="button" class="btn btn_small" id="unbind-${escapeHtml(user.id)}">Отвязать</button>` : ''}
                 <button type="button" class="btn btn_small admin-table__delete" id="delete-${escapeHtml(user.id)}">Удалить</button>
             </td>
         </tr>
@@ -191,6 +192,9 @@ function renderUsers() {
 
         const deleteButton = document.getElementById(`delete-${user.id}`);
         if (deleteButton) deleteButton.addEventListener('click', () => removeUser(user));
+
+        const unbindButton = document.getElementById(`unbind-${user.id}`);
+        if (unbindButton) unbindButton.addEventListener('click', () => unbindUser(user));
     });
 
     setStatus(`Сотрудников: ${users.length}`
@@ -299,6 +303,22 @@ async function changeRole(user, role) {
         console.error('[admin] не удалось сменить роль:', error);
         setStatus(`Не удалось сменить роль: ${error.message}`, true);
         if (select) select.disabled = false;
+    }
+}
+
+// Отвязка: аккаунт остаётся, но карточка больше не закреплена за ним
+async function unbindUser(user) {
+    if (!accountOf(user.id)) return;
+    if (!confirm(`Отвязать аккаунт «${user.name}» от карточки?\n\nЧеловек сможет привязаться заново (к своей или к другой карточке).`)) return;
+
+    try {
+        await detachEmployeeFromAccount(user.id);
+        delete accessByEmployee[user.id];
+        renderUsers();
+        showNoticeLong(`Аккаунт «${user.name}» отвязан от карточки`);
+    } catch (error) {
+        console.error('[admin] не удалось отвязать карточку:', error);
+        setStatus(`Не удалось отвязать: ${error.message}`, true);
     }
 }
 
