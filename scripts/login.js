@@ -799,17 +799,31 @@ let selfCandidates = [];
 let selfQuery = '';
 
 async function openSelfStep() {
-    // Год определяем так же, как приложение: берём год, где больше всего сотрудников.
-    // Иначе в 2026-м не видно людей, чьи карточки лежат в 2027-м
+    // После создания аккаунта токен может примениться не мгновенно: если читать сразу,
+    // запрос уходит без него и правила отдают пустой список. Обновляем токен и пробуем ещё раз.
     try {
-        const { people: found, mainYear } = await collectPeopleFromNearbyYears(resolveYear());
-        currentYear = mainYear;
-        selfCandidates = found
-            .filter(item => item.year === mainYear)
-            .map(item => ({ id: item.id, name: item.name || '' }));
+        if (window.auth && window.auth.currentUser) await window.auth.currentUser.getIdToken(true);
     } catch (error) {
-        console.error('[login] не удалось прочитать сотрудников:', error);
-        selfCandidates = [];
+        console.warn('[login] не удалось обновить токен:', error);
+    }
+
+    selfCandidates = [];
+
+    for (let attempt = 0; attempt < 2; attempt++) {
+        try {
+            const { people: found, mainYear } = await collectPeopleFromNearbyYears(resolveYear());
+            currentYear = mainYear;
+            selfCandidates = found
+                .filter(item => item.year === mainYear)
+                .map(item => ({ id: item.id, name: item.name || '' }));
+
+            if (selfCandidates.length > 0) break;
+        } catch (error) {
+            console.error('[login] не удалось прочитать сотрудников:', error);
+            selfCandidates = [];
+        }
+
+        await new Promise(resolve => setTimeout(resolve, 700));
     }
 
     // Карточки, уже привязанные к чьему-то аккаунту, не предлагаем
@@ -842,8 +856,20 @@ function renderSelfList() {
     if (items.length === 0) {
         const empty = document.createElement('div');
         empty.className = 'login__hint';
-        empty.textContent = 'Никого не нашли — нажмите «Меня нет в списке»';
+        empty.textContent = query
+            ? 'Никого не нашли — нажмите «Меня нет в списке»'
+            : 'Список не загрузился. Нажмите «Обновить список»';
         list.appendChild(empty);
+
+        if (!query) {
+            const retry = document.createElement('button');
+            retry.type = 'button';
+            retry.className = 'login__list-item';
+            retry.textContent = 'Обновить список';
+            retry.addEventListener('click', () => openSelfStep());
+            list.appendChild(retry);
+        }
+
         return;
     }
 
