@@ -270,7 +270,12 @@ function renderUsers() {
         <th>
             <span class="admin-table__label" data-sort="${col.key}" title="Сортировать">${col.label}${sortMark(col.key)}</span>
             <button type="button" class="admin-table__filter${columnFilters[col.key] ? ' admin-table__filter_active' : ''}"
-                data-filter="${col.key}" title="Фильтр по столбцу" aria-label="Фильтр">▾</button>
+                data-filter="${col.key}" title="Фильтр по столбцу" aria-label="Фильтр по столбцу">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"
+                    stroke-linecap="round" stroke-linejoin="round">
+                    <polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"></polygon>
+                </svg>
+            </button>
         </th>`;
 
     listNode.innerHTML = `
@@ -383,18 +388,13 @@ function openColumnMenu(key, anchor) {
         <button type="button" class="column-menu__sort" data-sort="asc">↑ По возрастанию</button>
         <button type="button" class="column-menu__sort" data-sort="desc">↓ По убыванию</button>
         <div class="column-menu__divider"></div>
+        <input type="text" class="column-menu__search" placeholder="Найти значение…" autocomplete="off" />
         <label class="column-menu__item">
             <input type="checkbox" data-all ${selected ? '' : 'checked'} />
             <span>Выбрать все</span>
         </label>
-        <div class="column-menu__list">
-            ${options.map(option => `
-                <label class="column-menu__item">
-                    <input type="checkbox" data-value="${escapeHtml(option.value)}" ${(!selected || selected.has(option.value)) ? 'checked' : ''} />
-                    <span>${escapeHtml(option.label)}</span>
-                </label>
-            `).join('')}
-        </div>
+        <div class="column-menu__list"></div>
+        <div class="column-menu__hint">Enter — оставить только найденное</div>
         <div class="column-menu__divider"></div>
         <button type="button" class="column-menu__reset" ${selected ? '' : 'disabled'}>Сбросить фильтр</button>
     `;
@@ -405,24 +405,76 @@ function openColumnMenu(key, anchor) {
 
     const panel = menuNode;
     const allBox = panel.querySelector('input[data-all]');
-    const valueBoxes = [...panel.querySelectorAll('input[data-value]')];
+    const search = panel.querySelector('.column-menu__search');
+    const listNode = panel.querySelector('.column-menu__list');
 
     const applySelection = () => {
-        const values = valueBoxes.filter(box => box.checked).map(box => box.dataset.value);
+        const values = rows.filter(item => item.box.checked).map(item => item.value);
 
-        if (values.length === valueBoxes.length) delete columnFilters[key];
+        if (values.length === rows.length) delete columnFilters[key];
         else columnFilters[key] = new Set(values);
 
         allBox.checked = !columnFilters[key];
         renderUsers();
     };
 
-    allBox.addEventListener('change', () => {
-        valueBoxes.forEach(box => { box.checked = allBox.checked; });
-        applySelection();
+    // Строки-значения строим вручную: по ним ищем и подсвечиваем найденное
+    const rows = options.map(option => {
+        const row = document.createElement('label');
+        row.className = 'column-menu__item';
+
+        const box = document.createElement('input');
+        box.type = 'checkbox';
+        box.checked = !selected || selected.has(option.value);
+        box.addEventListener('change', applySelection);
+
+        const text = document.createElement('span');
+        text.textContent = option.label;
+
+        row.appendChild(box);
+        row.appendChild(text);
+        listNode.appendChild(row);
+
+        return { value: option.value, box, row, haystack: option.label.toLowerCase() };
     });
 
-    valueBoxes.forEach(box => box.addEventListener('change', applySelection));
+    const emptyNode = document.createElement('div');
+    emptyNode.className = 'column-menu__hint';
+    emptyNode.textContent = 'Ничего не найдено';
+    emptyNode.hidden = true;
+    listNode.appendChild(emptyNode);
+
+    const filterRows = () => {
+        const query = search.value.trim().toLowerCase();
+        let visible = 0;
+
+        rows.forEach(item => {
+            const show = !query || item.haystack.includes(query);
+            item.row.classList.toggle('column-menu__item_hidden', !show);
+            if (show) visible += 1;
+        });
+
+        emptyNode.hidden = visible > 0;
+    };
+
+    search.addEventListener('input', filterRows);
+    search.addEventListener('keydown', (event) => {
+        if (event.key !== 'Enter') return;
+        event.preventDefault();
+
+        const visible = rows.filter(item => !item.row.classList.contains('column-menu__item_hidden'));
+        if (visible.length === 0) return;
+
+        // Enter — оставляем только первое найденное значение
+        rows.forEach(item => { item.box.checked = item === visible[0]; });
+        applySelection();
+        closeColumnMenu();
+    });
+
+    allBox.addEventListener('change', () => {
+        rows.forEach(item => { item.box.checked = allBox.checked; });
+        applySelection();
+    });
 
     panel.querySelectorAll('.column-menu__sort').forEach(button => {
         button.addEventListener('click', () => {
@@ -440,6 +492,7 @@ function openColumnMenu(key, anchor) {
     });
 
     panel.addEventListener('mousedown', (event) => event.stopPropagation());
+    search.focus();
 }
 
 // Клик мимо меню и Esc закрывают выпадающий фильтр
