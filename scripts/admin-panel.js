@@ -177,6 +177,34 @@ function buildAccessMap() {
     });
 }
 
+// Администратор держит приложение открытым — следим за коллекцией доступов и
+// сразу переносим заранее назначенные роли, как только у человека появился
+// аккаунт. Иначе роль «залипала» до следующего открытия панели.
+let rolesWatchUnsubscribe = null;
+
+export function watchPlannedRoles() {
+    if (rolesWatchUnsubscribe) return;
+
+    const { collection, onSnapshot } = window.firestore;
+
+    rolesWatchUnsubscribe = onSnapshot(collection(window.db, 'access'), async snapshot => {
+        const records = {};
+        snapshot.forEach(doc => { records[doc.id] = doc.data(); });
+
+        access = records;
+        buildAccessMap();
+
+        try {
+            if (users.length === 0) await loadData();   // первый раз — подтянуть карточки
+            else await applyPlannedRoles();
+        } catch (error) {
+            console.warn('[admin] не удалось применить назначенные роли:', error);
+        }
+    }, error => {
+        console.warn('[admin] не удалось следить за доступами:', error);
+    });
+}
+
 // Роль, назначенную заранее (до получения доступа), применяем, как только появился аккаунт
 async function applyPlannedRoles() {
     for (const user of users) {

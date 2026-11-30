@@ -10,6 +10,7 @@ import { getIconEye, getIconEyeOff, canReorder } from './utils.js';
 import { clearSession, getCurrentUserId, isAdmin, isAuthenticated, loadAdminIds, restoreAuthSession, signOutNow } from './auth.js';
 import { isGroupHidden, isUserHidden, setUserHidden, toggleGroupHidden, isGroupCollapsed, setGroupCollapsed, toggleGroupCollapsed, getPersonalOrder, setPersonalOrder, applyFirstRunCollapsedGroups } from './view-prefs.js';
 import { initProfileModal, openProfileModal } from './profile-modal.js';
+import { watchPlannedRoles } from './admin-panel.js';
 import { updateUserChip, initUserChip } from './user-chip.js';
 import { getProfile } from './profile.js';
 import { showNotice } from './notice.js';
@@ -644,6 +645,11 @@ function bootApp() {
     ensureUngroupedGroup().then(() => {
         initUserChip();
         initProfileModal();
+
+        // Администратор держит приложение открытым: сразу переносим заранее
+        // назначенные роли, как только у сотрудника появился аккаунт
+        if (isAdmin()) watchPlannedRoles();
+
         initGroupsUI();
         initExportDialog();
         initJournal();
