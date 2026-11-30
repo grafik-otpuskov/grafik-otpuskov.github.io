@@ -40,7 +40,7 @@
             <!-- Шаг 0: вход по почте (Firebase Auth) -->
             <section class="login__step" id="step-email">
                 <h2 class="login__step-title">Вход</h2>
-                <p class="login__hint">Введите свою почту и пароль.</p>
+                <p class="login__hint">Введите свою почту и пароль</p>
                 <input type="email" class="login__input" id="email-input" placeholder="Почта"
                     autocomplete="username" />
                 <input type="password" class="login__input" id="email-password" placeholder="Пароль"
@@ -48,10 +48,13 @@
                 <button type="button" class="btn btn_add login__submit" id="email-submit">Войти</button>
                 <div class="login__error" id="email-error" hidden></div>
                 <div class="login__notice" id="email-notice" hidden></div>
-                <button type="button" class="login__link" id="email-reset">Забыли пароль? Отправить письмо</button>
-                <button type="button" class="login__link" id="email-bootstrap">Первый вход: создать доступ по коду приглашения</button>
-                <button type="button" class="login__link" id="email-signup">Первый раз здесь — зарегистрироваться</button>
-                <button type="button" class="login__link" id="email-old-way">Войти по коду команды (как раньше)</button>
+                <button type="button" class="login__link login__link-small" id="email-reset">Забыли пароль?</button>
+                <button type="button" class="login__link" id="email-signup">Первый раз здесь? Получить доступ</button>
+                <!-- Технические ссылки: показываются только по необходимости -->
+                <button type="button" class="login__link login__link-small" id="email-bootstrap" hidden>Служебный
+                    вход</button>
+                <button type="button" class="login__link login__link-small" id="email-old-way">Старый вход (по коду
+                    команды)</button>
             </section>
 
             <!-- Регистрация: аккаунт Firebase Auth + код приглашения -->

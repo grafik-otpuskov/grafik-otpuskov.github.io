@@ -131,6 +131,17 @@ select.login__input {
     color: var(--accent-green);
 }
 
+/* Технические ссылки внизу — мелкие и приглушённые, чтобы не отвлекали */
+.login__link-small {
+    font-size: 12px;
+    color: var(--text-muted);
+    opacity: 0.75;
+}
+
+.login__link-small:hover {
+    opacity: 1;
+}
+
 .login__link {
     width: 100%;
     background: transparent;
