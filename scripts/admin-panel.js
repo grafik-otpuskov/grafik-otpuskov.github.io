@@ -22,16 +22,23 @@ const escapeHtml = (value) => String(value === undefined || value === null ? '' 
     .replace(/"/g, '&quot;');
 
 let users = [];
-let access = {};
+let access = {};            // ключ документа — uid аккаунта
+let accessByEmployee = {};  // id сотрудника → { uid, role }
 let groupNames = {};
 let statusNode = null;
 
-const roleOf = (userId) => {
-    const role = (access[userId] || {}).role;
+// Аккаунт сотрудника (появляется после получения доступа)
+const accountOf = (employeeId) => accessByEmployee[employeeId] || null;
+
+// Роль берём из аккаунта, а если аккаунта ещё нет — из пометки администратора
+const roleOf = (employeeId) => {
+    const account = accountOf(employeeId);
+    const planned = (users.find(item => item.id === employeeId) || {}).plannedRole;
+    const role = account ? account.role : planned;
     return ROLE_OPTIONS.includes(role) ? role : ROLES.USER;
 };
 
-const hasPassword = (userId) => !!(access[userId] || {}).hash;
+const hasPassword = (employeeId) => !!accountOf(employeeId);
 
 function setStatus(text, isError = false) {
     if (!statusNode) return;
@@ -56,6 +63,57 @@ async function loadData() {
     groupsSnapshot.forEach(doc => { groupNames[doc.id] = doc.data().name || ''; });
 
     access = await listAccessRecords();
+    buildAccessMap();
+    await applyPlannedRoles();
+}
+
+function buildAccessMap() {
+    accessByEmployee = {};
+
+    Object.keys(access).forEach(uid => {
+        const record = access[uid] || {};
+        if (record.employeeId) accessByEmployee[record.employeeId] = { uid, role: record.role || ROLES.USER };
+    });
+}
+
+// Роль, назначенную заранее (до получения доступа), применяем, как только появился аккаунт
+async function applyPlannedRoles() {
+    for (const user of users) {
+        const planned = user.plannedRole;
+        if (!planned) continue;
+
+        const account = accountOf(user.id);
+
+        if (!account) {
+            // Обычную роль хранить смысла нет — она и так по умолчанию
+            if (planned === ROLES.USER) delete user.plannedRole;
+            continue;
+        }
+
+        if (account.role === planned) {
+            await clearPlannedRole(user.id);
+            delete user.plannedRole;
+            continue;
+        }
+
+        try {
+            await setEmployeeRole(user.id, planned);
+            access[account.uid] = { ...(access[account.uid] || {}), role: planned };
+            account.role = planned;
+            await clearPlannedRole(user.id);
+            delete user.plannedRole;
+        } catch (error) {
+            console.warn('[admin] не удалось применить заранее назначенную роль:', error);
+        }
+    }
+}
+
+function clearPlannedRole(employeeId) {
+    return window.firestore.setDoc(
+        window.firestore.doc(window.db, 'vacationData_v2', String(state.year), 'users', employeeId),
+        { plannedRole: null },
+        { merge: true }
+    );
 }
 
 function matchesQuery(user, query) {
@@ -87,9 +145,9 @@ function rowHtml(user) {
             <td>${escapeHtml(groupNames[user.groupId] || 'Без группы')}</td>
             <td>${escapeHtml(profile.email || '—')}</td>
             <td><select class="year-select admin-table__role" id="role-${escapeHtml(user.id)}">${options}</select></td>
-            <td>${hasPassword(user.id) ? 'задан' : 'нет'}</td>
+            <td>${hasPassword(user.id) ? 'есть' : 'нет'}</td>
             <td class="admin-table__actions">
-                <button type="button" class="btn btn_small" id="reset-${escapeHtml(user.id)}">Сбросить пароль</button>
+                <button type="button" class="btn btn_small" id="reset-${escapeHtml(user.id)}">Письмо для пароля</button>
                 <button type="button" class="btn btn_small admin-table__delete" id="delete-${escapeHtml(user.id)}">Удалить</button>
             </td>
         </tr>
@@ -116,7 +174,7 @@ function renderUsers() {
                     <th>Группа</th>
                     <th>Почта</th>
                     <th>Роль</th>
-                    <th>Пароль</th>
+                    <th>Аккаунт</th>
                     <th></th>
                 </tr>
             </thead>
@@ -137,7 +195,7 @@ function renderUsers() {
 
     setStatus(`Сотрудников: ${users.length}`
         + (query ? ` · найдено: ${rows.length}` : '')
-        + ` · администраторов: ${users.filter(user => roleOf(user.id) === ROLES.ADMIN).length}`);
+        + ` · администраторов: ${Object.keys(access).filter(uid => (access[uid] || {}).role === ROLES.ADMIN).length}`);
 }
 
 // --- действия ---
@@ -199,7 +257,7 @@ async function saveAdminPassword() {
         setStatus(`Не удалось сохранить пароль: ${error.message}`, true);
     }
 }
-// Меняем роль в документе доступа (он привязан к аккаунту Firebase)
+// Меняем роль: если аккаунт есть — пишем в него, если нет — запоминаем до получения доступа
 async function changeRole(user, role) {
 
     const nextRole = ROLE_OPTIONS.includes(role) ? role : ROLES.USER;
@@ -207,16 +265,35 @@ async function changeRole(user, role) {
     if (select) select.disabled = true;
 
     try {
-        const result = await setEmployeeRole(user.id, nextRole);
+        const account = accountOf(user.id);
 
-        if (!result.ok) {
-            setStatus(`«${user.name}»: роль назначится после того, как человек зарегистрируется (аккаунта пока нет)`, true);
-            setTimeout(() => renderUsers(), 2500);
+        if (account) {
+            await setEmployeeRole(user.id, nextRole);
+            access[account.uid] = { ...(access[account.uid] || {}), role: nextRole };
+            account.role = nextRole;
+            delete user.plannedRole;
+
+            showNoticeLong(`Роль «${user.name}»: ${ROLE_LABELS[nextRole]}`);
+            renderUsers();
             return;
         }
 
-        access[result.uid] = { ...(access[result.uid] || {}), name: user.name, role: nextRole };
-        showNoticeLong(`Роль «${user.name}»: ${ROLE_LABELS[nextRole]}`);
+        // Аккаунта пока нет: роль запоминаем, выбор в интерфейсе не сбрасываем
+        const value = nextRole === ROLES.USER ? null : nextRole;
+        await window.firestore.setDoc(
+            window.firestore.doc(window.db, 'vacationData_v2', String(state.year), 'users', user.id),
+            { plannedRole: value },
+            { merge: true }
+        );
+
+        if (value) {
+            user.plannedRole = value;
+            setStatus(`«${user.name}»: роль «${ROLE_LABELS[nextRole]}» применится автоматически, как только человек получит доступ`);
+        } else {
+            delete user.plannedRole;
+            setStatus(`«${user.name}»: обычная роль сотрудника`);
+        }
+
         renderUsers();
     } catch (error) {
         console.error('[admin] не удалось сменить роль:', error);
