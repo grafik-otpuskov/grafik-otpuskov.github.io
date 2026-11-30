@@ -994,24 +994,39 @@ async function pickSelf(candidate) {
         return;
     }
 
-    try {
-        // Занимаем карточку: метку claimedBy поставить можно только один раз,
-        // это проверяют правила Firestore — второй аккаунт занятую карточку не возьмёт
-        const uid = window.auth && window.auth.currentUser ? window.auth.currentUser.uid : '';
-        if (uid) {
-            try {
-                await window.firestore.setDoc(
-                    window.firestore.doc(window.db, 'vacationData_v2', String(currentYear), 'users', candidate.id),
-                    { claimedBy: uid },
-                    { merge: true }
-                );
-            } catch (claimError) {
-                console.error('[login] не удалось занять карточку:', claimError);
-                showError(errorNode, 'Не удалось закрепить карточку. Похоже, доступ ещё не выдан — получите доступ заново или обратитесь к администратору.');
-                return;
-            }
+    const uid = window.auth && window.auth.currentUser ? window.auth.currentUser.uid : '';
+    const cardRef = window.firestore.doc(window.db, 'vacationData_v2', String(currentYear), 'users', candidate.id);
+
+    if (uid) {
+        // Сначала смотрим, за кем закреплена карточка: правила разрешают занять
+        // только свободную или свою — отсюда понятное объяснение ошибки
+        let owner = null;
+        try {
+            const snap = await window.firestore.getDoc(cardRef);
+            owner = snap.exists() ? (snap.data().claimedBy || '') : '';
+        } catch (readError) {
+            console.error('[login] карточка недоступна:', readError);
+            showError(errorNode, 'Нет доступа к графикам. Получите доступ заново со страницы входа и повторите.');
+            return;
         }
 
+        if (owner && owner !== uid) {
+            showError(errorNode, `Карточка «${candidate.name}» уже закреплена за другим аккаунтом. Попросите администратора нажать у этого сотрудника «Освободить» — и попробуйте снова.`);
+            return;
+        }
+
+        // Занимаем карточку: метку claimedBy можно поставить только один раз,
+        // это проверяют правила Firestore — второй аккаунт занятую карточку не возьмёт
+        try {
+            await window.firestore.setDoc(cardRef, { claimedBy: uid }, { merge: true });
+        } catch (claimError) {
+            console.error('[login] не удалось занять карточку:', claimError);
+            showError(errorNode, 'Не удалось закрепить карточку. Получите доступ заново со страницы входа или обратитесь к администратору.');
+            return;
+        }
+    }
+
+    try {
         const result = await attachEmployeeToSelf(candidate.id);
         if (!result.ok) {
             showError(errorNode, 'Не удалось привязать карточку, попробуйте ещё раз');
