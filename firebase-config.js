@@ -53,6 +53,28 @@ window.firestore = {
 
 window.firebaseReady = Promise.resolve(db);
 
+// --- App Check (необязательно, включается вписыванием ключа) -----------------
+// Ключ берётся в Firebase Console → App Check → приложения → веб-приложение →
+// регистрация с reCAPTCHA v3. Пока строка пустая, этот блок ничего не делает,
+// поэтому приложение работает как раньше; после вписывания ключа в консоли
+// включается «Enforce» для Firestore — и сторонние скрипты/боты с нашим apiKey
+// перестают читать и писать данные.
+const APP_CHECK_SITE_KEY = '';
+
+if (APP_CHECK_SITE_KEY) {
+    // Динамический импорт: если модуль не загрузится, приложение продолжит работать
+    import('https://www.gstatic.com/firebasejs/12.7.0/firebase-app-check.js')
+        .then(module => {
+            const Provider = module.ReCaptchaEnterpriseProvider || module.ReCaptchaV3Provider;
+            module.initializeAppCheck(app, {
+                provider: new Provider(APP_CHECK_SITE_KEY),
+                isTokenAutoRefreshEnabled: true
+            });
+            console.info('[app] App Check подключён');
+        })
+        .catch(error => console.warn('[app] App Check не подключился:', error));
+}
+
 export {
     db, collection, doc, setDoc, getDoc, getDocs, deleteDoc, onSnapshot,
     query, orderBy, limit, startAfter, where, getCountFromServer
