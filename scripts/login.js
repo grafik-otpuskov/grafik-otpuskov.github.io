@@ -998,7 +998,15 @@ async function pickSelf(candidate) {
     const cardRef = window.firestore.doc(window.db, 'vacationData_v2', String(currentYear), 'users', candidate.id);
 
     if (uid) {
-        // Сначала смотрим, за кем закреплена карточка: правила разрешают занять
+        // Сначала обновляем сессию: без свежего токена правила Firestore могут
+        // не увидеть наш документ доступа и отклонить запись
+        try {
+            if (window.auth.currentUser) await window.auth.currentUser.getIdToken(true);
+        } catch (tokenError) {
+            console.warn('[login] не удалось обновить токен:', tokenError);
+        }
+
+        // Смотрим, за кем закреплена карточка: правила разрешают занять
         // только свободную или свою — отсюда понятное объяснение ошибки
         let owner = null;
         try {
@@ -1006,7 +1014,7 @@ async function pickSelf(candidate) {
             owner = snap.exists() ? (snap.data().claimedBy || '') : '';
         } catch (readError) {
             console.error('[login] карточка недоступна:', readError);
-            showError(errorNode, 'Нет доступа к графикам. Получите доступ заново со страницы входа и повторите.');
+            showError(errorNode, `Нет доступа к графикам (${(readError && readError.code) || 'ошибка чтения'}). Получите доступ заново со страницы входа и повторите.`);
             return;
         }
 
@@ -1021,7 +1029,7 @@ async function pickSelf(candidate) {
             await window.firestore.setDoc(cardRef, { claimedBy: uid }, { merge: true });
         } catch (claimError) {
             console.error('[login] не удалось занять карточку:', claimError);
-            showError(errorNode, 'Не удалось закрепить карточку. Получите доступ заново со страницы входа или обратитесь к администратору.');
+            showError(errorNode, `Не удалось закрепить карточку (${(claimError && claimError.code) || 'ошибка записи'}). Обратитесь к администратору.`);
             return;
         }
     }
