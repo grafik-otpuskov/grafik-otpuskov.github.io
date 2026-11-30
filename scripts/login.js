@@ -951,6 +951,22 @@ async function pickSelf(candidate) {
         }
 
         rememberLastUser(candidate.id, candidate.name);
+
+        // Почту из аккаунта переносим в карточку сотрудника — чтобы профиль был заполнен
+        const accountEmail = (window.auth && window.auth.currentUser && window.auth.currentUser.email) || '';
+
+        if (accountEmail) {
+            try {
+                await window.firestore.setDoc(
+                    window.firestore.doc(window.db, 'vacationData_v2', String(currentYear), 'users', candidate.id),
+                    { profile: { email: accountEmail } },
+                    { merge: true }
+                );
+            } catch (error) {
+                console.warn('[login] не удалось записать почту в карточку:', error);
+            }
+        }
+
         logEvent({ action: 'auth.attach', message: `Привязался к карточке «${candidate.name}»`, targetId: candidate.id, targetName: candidate.name });
         await showProfileStep(candidate.id, candidate.name);
     } catch (error) {
