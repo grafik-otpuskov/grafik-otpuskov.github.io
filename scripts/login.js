@@ -1072,6 +1072,19 @@ el('self-skip').addEventListener('click', () => {
 if (isAuthenticated()) {
     window.location.replace('index.html');
 } else {
+    // Подставляем почту, которой входили в прошлый раз — набирать заново не нужно
+    try {
+        const lastEmail = localStorage.getItem(LAST_EMAIL_KEY) || '';
+        if (lastEmail) {
+            el('email-input').value = lastEmail;
+            el('email-password').focus();
+            showStep(stepEmail);
+            return;
+        }
+    } catch (error) {
+        console.warn('[login] не удалось прочитать сохранённую почту:', error);
+    }
+
     showStep(stepEmail);
     el('email-input').focus();
 }
