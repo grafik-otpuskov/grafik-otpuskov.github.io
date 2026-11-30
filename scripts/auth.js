@@ -235,6 +235,11 @@ export async function signIn(email, password) {
         return { ok: false, reason: 'no-access' };
     }
 
+    // Почта в документе доступа должна совпадать с адресом аккаунта
+    if ((access.email || '').toLowerCase() !== (credential.user.email || '').toLowerCase()) {
+        await syncAccessEmail(uid, credential.user.email);
+    }
+
     saveAuthSession({
         uid,
         employeeId: access.employeeId || '',
@@ -313,6 +318,12 @@ export async function restoreAuthSession() {
                 return;
             }
 
+            // Почта в документе доступа должна совпадать с адресом аккаунта
+            // (например, после подтверждения смены почты по письму)
+            if ((access.email || '').toLowerCase() !== (user.email || '').toLowerCase()) {
+                await syncAccessEmail(user.uid, user.email);
+            }
+
             saveAuthSession({
                 uid: user.uid,
                 employeeId: access.employeeId || '',
@@ -330,10 +341,27 @@ export async function requestPasswordReset(email) {
     await window.firebaseAuth.sendPasswordResetEmail(window.auth, String(email || '').trim());
 }
 
+// Прямую смену почты Firebase разрешает только если в проекте выключена защита
+// от перебора адресов (Authentication → Settings → «Email enumeration protection»).
+// По умолчанию защита включена, и updateEmail отвечает auth/operation-not-allowed —
+// тогда меняем почту штатным письмом-подтверждением (verifyBeforeUpdateEmail).
+// Запоминаем блокировку, чтобы не дёргать заведомо неуспешный вызов каждый раз.
+let directEmailChangeBlocked = false;
+
+// Держим почту в документе доступа в актуальном виде: оттуда её берут
+// «Письмо для пароля» и колонка «Почта» в админке.
+export async function syncAccessEmail(uid, email) {
+    if (!uid || !email) return;
+
+    try {
+        await window.firestore.setDoc(docRef(ACCESS_COLLECTION, uid), { email, updatedAt: Date.now() }, { merge: true });
+    } catch (error) {
+        console.warn('[auth] не удалось обновить почту в документе доступа:', error);
+    }
+}
+
 // Смена почты для входа. Firebase требует свежую сессию, поэтому сначала
 // подтверждаем текущий пароль (reauthenticate), и только потом меняем адрес.
-// Новую почту пишем и в документ доступа: оттуда её берут «Письмо для пароля»
-// и колонка «Почта» в админке, иначе они останутся на старом адресе.
 export async function changeLoginEmail(newEmail, currentPassword) {
     const user = window.auth && window.auth.currentUser;
     if (!user) return { ok: false, reason: 'no-user' };
@@ -341,7 +369,10 @@ export async function changeLoginEmail(newEmail, currentPassword) {
     const email = String(newEmail || '').trim();
     if (!email) return { ok: false, reason: 'auth/invalid-email' };
 
-    const { EmailAuthProvider, reauthenticateWithCredential, updateEmail } = window.firebaseAuth;
+    const {
+        EmailAuthProvider, reauthenticateWithCredential,
+        updateEmail, verifyBeforeUpdateEmail
+    } = window.firebaseAuth;
 
     try {
         const credential = EmailAuthProvider.credential(user.email, currentPassword);
@@ -350,22 +381,27 @@ export async function changeLoginEmail(newEmail, currentPassword) {
         return { ok: false, reason: (error && error.code) || 'auth-error' };
     }
 
+    // 1) Прямая смена: если проект разрешает — почта меняется сразу
+    if (!directEmailChangeBlocked) {
+        try {
+            await updateEmail(user, email);
+            await syncAccessEmail(user.uid, email);
+            return { ok: true, email };
+        } catch (error) {
+            const code = (error && error.code) || 'auth-error';
+            if (code !== 'auth/operation-not-allowed') return { ok: false, reason: code };
+            directEmailChangeBlocked = true;
+        }
+    }
+
+    // 2) Иначе — письмо-подтверждение на новый адрес (штатный путь Firebase)
     try {
-        await updateEmail(user, email);
+        await verifyBeforeUpdateEmail(user, email);
     } catch (error) {
         return { ok: false, reason: (error && error.code) || 'auth-error' };
     }
 
-    const uid = getCurrentUid();
-    if (uid) {
-        try {
-            await window.firestore.setDoc(docRef(ACCESS_COLLECTION, uid), { email, updatedAt: Date.now() }, { merge: true });
-        } catch (error) {
-            console.warn('[auth] не удалось обновить почту в документе доступа:', error);
-        }
-    }
-
-    return { ok: true, email };
+    return { ok: true, pending: true, email };
 }
 
 // --- код приглашения (общий пароль команды) ---

@@ -20,7 +20,7 @@ export const PROFILE_FIELDS = [
 
     { section: 'Данные', key: 'personnelNumber', label: 'Табельный номер', placeholder: 'Например: 00ЗИ-02200', maxLength: 30 },
     { section: 'Данные', key: 'hireDate', label: 'Дата приёма', type: 'date' },
-    { section: 'Данные', key: 'email', label: 'Почта (вход и отчёт)', type: 'email', placeholder: 'Например: name@company.ru', maxLength: 100 },
+    { section: 'Данные', key: 'email', label: 'Почта', type: 'email', placeholder: 'Например: name@company.ru', maxLength: 100 },
 
     { section: 'Нормы отпуска', key: 'annualDays', label: 'Основной ежегодный', short: 'Основной', type: 'number', min: 0, max: 365, defaultValue: 28 },
     { section: 'Нормы отпуска', key: 'northernDays', label: 'Северный', short: 'Северный', type: 'number', min: 0, max: 365, defaultValue: 0 },

@@ -37,7 +37,7 @@ export function describeEmailError(reason) {
         case 'auth/network-request-failed':
             return 'Нет связи с сервером. Проверьте интернет';
         case 'auth/operation-not-allowed':
-            return 'Смена почты сейчас недоступна — сообщите администратору';
+            return 'Firebase не разрешил смену почты — сообщите администратору';
         case 'no-user':
             return 'Сессия не найдена — войдите заново';
         default:
@@ -130,13 +130,21 @@ export function renderAccountRow(container) {
 
             await saveEmailToCard(email);
 
+            // Прямая смена недоступна — Firebase отправил письмо-подтверждение
             const textNode = container.querySelector('.account-box__text');
-            if (textNode) textNode.innerHTML = `Почта для входа: <b>${escapeHtml(email)}</b>`;
+            if (textNode && !result.pending) {
+                textNode.innerHTML = `Почта для входа: <b>${escapeHtml(email)}</b>`;
+            }
 
             emailInput.value = '';
             passwordInput.value = '';
-            showMessage(`Почта для входа изменена на ${email}`, 'ok');
-            showNoticeLong(`Почта для входа изменена на ${email}`);
+
+            const doneText = result.pending
+                ? `Письмо для подтверждения отправлено на ${email}: перейдите по ссылке в письме — после этого почта входа изменится`
+                : `Почта для входа изменена на ${email}`;
+
+            showMessage(doneText, 'ok');
+            showNoticeLong(doneText);
         } catch (error) {
             console.error('[account] не удалось сменить почту:', error);
             showMessage(describeEmailError('auth-error'), 'error');

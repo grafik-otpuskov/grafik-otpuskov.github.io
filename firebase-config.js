@@ -27,7 +27,8 @@ import {
     updatePassword,
     EmailAuthProvider,
     reauthenticateWithCredential,
-    updateEmail
+    updateEmail,
+    verifyBeforeUpdateEmail
 } from "https://www.gstatic.com/firebasejs/12.7.0/firebase-auth.js";
 
 const firebaseConfig = {
@@ -61,7 +62,8 @@ window.firebaseAuth = {
     updatePassword,
     EmailAuthProvider,
     reauthenticateWithCredential,
-    updateEmail
+    updateEmail,
+    verifyBeforeUpdateEmail
 };
 window.firestore = {
     collection,
@@ -108,5 +110,5 @@ export {
     query, orderBy, limit, startAfter, where, getCountFromServer,
     auth, getAuth, signInWithEmailAndPassword, createUserWithEmailAndPassword,
     firebaseSignOut, onAuthStateChanged, sendPasswordResetEmail, updatePassword,
-    EmailAuthProvider, reauthenticateWithCredential, updateEmail
+    EmailAuthProvider, reauthenticateWithCredential, updateEmail, verifyBeforeUpdateEmail
 };

@@ -288,8 +288,14 @@ async function saveProfile() {
         }
 
         try { localStorage.setItem('vacationLastEmail', newEmail); } catch (error) { /* не критично */ }
+
+        // Прямая смена недоступна — Firebase отправил письмо-подтверждение
+        const doneText = result.pending
+            ? `Письмо для подтверждения отправлено на ${newEmail}: перейдите по ссылке в письме — после этого почта входа изменится`
+            : `Почта входа изменена на ${newEmail}`;
+
         resetEmailConfirm();
-        showNoticeLong(`Почта входа изменена на ${newEmail}`);
+        showNoticeLong(doneText);
     }
 
     button.disabled = true;
