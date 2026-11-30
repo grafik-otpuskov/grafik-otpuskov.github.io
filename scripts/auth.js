@@ -343,6 +343,57 @@ export async function setInviteCode(code) {
     return hash;
 }
 
+// Первичный доступ без консоли: у аккаунта ещё нет документа доступа, но есть
+// верный код приглашения — создаём документ. Роль «администратор» выдаём только
+// если администраторов в системе ещё нет (защита от самоприсвоения роли).
+export async function bootstrapAccess(email, password, inviteCode) {
+    const { signInWithEmailAndPassword } = window.firebaseAuth;
+
+    let credential;
+    try {
+        credential = await signInWithEmailAndPassword(window.auth, String(email || '').trim(), password);
+    } catch (error) {
+        return { ok: false, reason: (error && error.code) || 'auth-error' };
+    }
+
+    const uid = credential.user.uid;
+    const invite = await hashInviteCode(inviteCode);
+    const expected = await getInviteHash();
+
+    if (!expected || invite !== expected) {
+        await signOutNow();
+        return { ok: false, reason: 'access-write-failed' };
+    }
+
+    let role = ROLES.USER;
+    try {
+        const records = await listAccessRecords();
+        const hasAdmin = Object.keys(records).some(id => (records[id] || {}).role === ROLES.ADMIN);
+        role = hasAdmin ? ROLES.USER : ROLES.ADMIN;
+    } catch (error) {
+        console.warn('[auth] не удалось проверить роли, создаём обычный доступ:', error);
+    }
+
+    const name = role === ROLES.ADMIN ? 'Администратор' : '';
+
+    try {
+        await window.firestore.setDoc(docRef(ACCESS_COLLECTION, uid), {
+            role,
+            name,
+            employeeId: '',
+            email: String(email || '').trim(),
+            invite,
+            updatedAt: Date.now()
+        });
+    } catch (error) {
+        console.error('[auth] не удалось создать доступ:', error);
+        return { ok: false, reason: 'access-write-failed', uid };
+    }
+
+    saveAuthSession({ uid, employeeId: '', name, role });
+    return { ok: true, uid, role };
+}
+
 // --- кто из сотрудников администратор (для значков в интерфейсе) ---
 
 let adminIds = null;

@@ -11,7 +11,8 @@ import {
     isAuthenticated,
     signIn,
     registerSelf,
-    requestPasswordReset
+    requestPasswordReset,
+    bootstrapAccess
 } from './auth.js';
 import { setupUserCombobox, escapeHtml } from './user-combobox.js';
 import { createProfileForm } from './profile-form.js';
@@ -638,6 +639,47 @@ el('email-reset').addEventListener('click', async () => {
     } catch (error) {
         console.error('[login] сброс пароля:', error);
         showError(errorNode, describeAuthError(error && error.code));
+    }
+});
+
+// Первый вход: создаём документ доступа сами, если есть верный код приглашения
+// (администратором становится только тот, кто заходит первым — пока админов нет)
+el('email-bootstrap').addEventListener('click', async () => {
+    const errorNode = el('email-error');
+    const noticeNode = el('email-notice');
+    const email = el('email-input').value.trim();
+    const password = el('email-password').value;
+
+    showError(errorNode, '');
+    showError(noticeNode, '');
+
+    if (!validEmail(email) || !password) {
+        showError(errorNode, 'Сначала введите почту и пароль, потом нажмите эту ссылку');
+        return;
+    }
+
+    const inviteCode = prompt('Код приглашения (прежний пароль команды):');
+    if (!inviteCode) return;
+
+    try {
+        const result = await bootstrapAccess(email, password, inviteCode);
+
+        if (!result.ok) {
+            showError(errorNode, describeAuthError(result.reason));
+            return;
+        }
+
+        logEvent({
+            action: 'auth.bootstrap',
+            level: 'warn',
+            message: `Первый вход: создан доступ (${result.role === ROLES.ADMIN ? 'администратор' : 'сотрудник'})`,
+            targetId: result.uid
+        });
+
+        goToApp();
+    } catch (error) {
+        console.error('[login] первый вход:', error);
+        showError(errorNode, 'Не удалось создать доступ');
     }
 });
 
