@@ -799,12 +799,14 @@ let selfCandidates = [];
 let selfQuery = '';
 
 async function openSelfStep() {
-    const { collection, getDocs } = window.firestore;
-
+    // Год определяем так же, как приложение: берём год, где больше всего сотрудников.
+    // Иначе в 2026-м не видно людей, чьи карточки лежат в 2027-м
     try {
-        const snapshot = await getDocs(collection(window.db, 'vacationData_v2', String(currentYear), 'users'));
-        selfCandidates = [];
-        snapshot.forEach(doc => selfCandidates.push({ id: doc.id, name: doc.data().name || '' }));
+        const { people: found, mainYear } = await collectPeopleFromNearbyYears(resolveYear());
+        currentYear = mainYear;
+        selfCandidates = found
+            .filter(item => item.year === mainYear)
+            .map(item => ({ id: item.id, name: item.name || '' }));
     } catch (error) {
         console.error('[login] не удалось прочитать сотрудников:', error);
         selfCandidates = [];
