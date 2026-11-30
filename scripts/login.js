@@ -650,8 +650,21 @@ el('email-submit').addEventListener('click', async () => {
 
         try { localStorage.setItem(LAST_EMAIL_KEY, email); } catch (error) { /* не критично */ }
 
-        // Аккаунт есть, но карточка не привязана — предлагаем найти себя в графике
-        if (!result.access.employeeId) {
+        // Карточка могла остаться только «на бумаге» (её удалили или она из другого года) —
+        // тогда тоже предлагаем найти себя в графике
+        let hasCard = false;
+
+        if (result.access.employeeId) {
+            try {
+                const { people: found } = await collectPeopleFromNearbyYears(resolveYear());
+                hasCard = found.some(item => item.id === result.access.employeeId);
+            } catch (error) {
+                console.warn('[login] не удалось проверить карточку:', error);
+                hasCard = true;
+            }
+        }
+
+        if (!hasCard) {
             logEvent({
                 action: 'auth.login',
                 message: `Вход без карточки: ${result.access.name || email}`,
