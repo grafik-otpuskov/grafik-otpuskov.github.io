@@ -431,6 +431,23 @@ export async function deleteAccessByEmployee(employeeId) {
     return true;
 }
 
+// Привязка к уже существующей карточке сотрудника (при получении доступа).
+// Меняем только поле employeeId в своём документе доступа — это разрешено правилами.
+export async function attachEmployeeToSelf(employeeId) {
+    const uid = getCurrentUid();
+    if (!uid || !employeeId) return { ok: false, reason: 'no-uid' };
+
+    try {
+        await window.firestore.setDoc(docRef(ACCESS_COLLECTION, uid), { employeeId }, { merge: true });
+    } catch (error) {
+        console.error('[auth] не удалось привязать карточку:', error);
+        return { ok: false, reason: 'write-failed' };
+    }
+
+    sessionStorage.setItem(USER_ID_KEY, employeeId);
+    return { ok: true };
+}
+
 // --- кто из сотрудников администратор (для значков в интерфейсе) ---
 
 let adminIds = null;

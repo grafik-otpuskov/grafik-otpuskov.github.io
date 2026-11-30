@@ -77,6 +77,18 @@
                 <button type="button" class="login__link" id="signup-cancel">← Назад</button>
             </section>
 
+            <!-- Шаг: найти себя в графике (привязка к своей карточке) -->
+            <section class="login__step" id="step-self" hidden>
+                <h2 class="login__step-title">Найдите себя в графике</h2>
+                <p class="login__hint">Так вы привяжетесь к своей карточке — отпуска и данные сохранятся.</p>
+                <input type="text" class="login__input" id="self-search" placeholder="Фамилия или имя"
+                    autocomplete="off" />
+                <div class="login__list" id="self-list"></div>
+                <button type="button" class="btn btn_small" id="self-create">Меня нет в списке — создать карточку</button>
+                <button type="button" class="btn btn_add login__submit" id="self-skip">Пропустить пока</button>
+                <div class="login__error" id="self-error" hidden></div>
+            </section>
+
             <!-- Шаг 1: общий пароль команды -->
             <section class="login__step" id="step-team" hidden>
                 <h2 class="login__step-title">Вход в систему</h2>

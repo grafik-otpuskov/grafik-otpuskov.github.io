@@ -142,6 +142,35 @@ select.login__input {
     opacity: 1;
 }
 
+/* Список сотрудников на шаге «найдите себя в графике» */
+.login__list {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    max-height: 38vh;
+    overflow-y: auto;
+    padding-right: 4px;
+}
+
+.login__list-item {
+    width: 100%;
+    text-align: left;
+    padding: 9px 11px;
+    background: var(--bg-main);
+    border: 1px solid var(--border-color);
+    border-radius: 8px;
+    color: var(--text-primary);
+    font-family: inherit;
+    font-size: 13px;
+    cursor: pointer;
+    transition: background 0.15s, border-color 0.15s;
+}
+
+.login__list-item:hover {
+    background: var(--bg-hover);
+    border-color: #444;
+}
+
 .login__link {
     width: 100%;
     background: transparent;

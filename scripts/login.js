@@ -12,7 +12,9 @@ import {
     signIn,
     registerSelf,
     requestPasswordReset,
-    bootstrapAccess
+    bootstrapAccess,
+    attachEmployeeToSelf,
+    listAccessRecords
 } from './auth.js';
 import { setupUserCombobox, escapeHtml } from './user-combobox.js';
 import { createProfileForm } from './profile-form.js';
@@ -36,6 +38,7 @@ const LAST_USER_KEY = 'vacationLastUser';
 
 const stepEmail = el('step-email');
 const stepSignup = el('step-signup');
+const stepSelf = el('step-self');
 const stepTeam = el('step-team');
 const stepUser = el('step-user');
 const stepAdmin = el('step-admin');
@@ -88,7 +91,7 @@ function showLastUser() {
 }
 
 function showStep(step) {
-    [stepEmail, stepSignup, stepTeam, stepUser, stepAdmin, stepProfile].forEach(node => { node.hidden = node !== step; });
+    [stepEmail, stepSignup, stepSelf, stepTeam, stepUser, stepAdmin, stepProfile].forEach(node => { node.hidden = node !== step; });
     document.querySelector('.login').classList.toggle('login_wide', step === stepProfile);
 }
 
@@ -756,29 +759,18 @@ el('signup-submit').addEventListener('click', async () => {
             return;
         }
 
-        // Карточка сотрудника: id детерминированный (u_<uid>), тот же, что в документе доступа
-        const { doc, setDoc } = window.firestore;
-        const ref = doc(window.db, 'vacationData_v2', String(currentYear), 'users', result.employeeId);
-
-        await setDoc(ref, {
-            name,
-            color: '#' + Math.floor(Math.random() * 16777215).toString(16).padStart(6, '0'),
-            vacations: [],
-            order: Date.now(),
-            isHidden: false,
-            isVisible: true,
-            groupId: ''
-        });
+        pendingSignup = { employeeId: result.employeeId, name };
 
         logEvent({
             action: 'auth.signup',
-            message: `Зарегистрировался: ${name}`,
+            message: `Получил доступ: ${name}`,
             targetId: result.employeeId,
             targetName: name
         });
 
-        // Дальше — тот же шаг профиля, что и в старом входе
-        await showProfileStep(result.employeeId, name);
+        // Дальше — «найдите себя в графике»: привязка к своей карточке,
+        // чтобы не появился дубль сотрудника
+        await openSelfStep();
     } catch (error) {
         console.error('[login] ошибка регистрации:', error);
         showError(errorNode, 'Не удалось завершить регистрацию, попробуйте ещё раз');
@@ -798,6 +790,131 @@ el('signup-submit').addEventListener('click', async () => {
     el(id).addEventListener('keydown', (e) => {
         if (e.key === 'Enter') el('email-submit').click();
     });
+});
+
+// --- шаг «найдите себя в графике» после получения доступа ---
+
+let pendingSignup = null;
+let selfCandidates = [];
+let selfQuery = '';
+
+async function openSelfStep() {
+    const { collection, getDocs } = window.firestore;
+
+    try {
+        const snapshot = await getDocs(collection(window.db, 'vacationData_v2', String(currentYear), 'users'));
+        selfCandidates = [];
+        snapshot.forEach(doc => selfCandidates.push({ id: doc.id, name: doc.data().name || '' }));
+    } catch (error) {
+        console.error('[login] не удалось прочитать сотрудников:', error);
+        selfCandidates = [];
+    }
+
+    // Карточки, уже привязанные к чьему-то аккаунту, не предлагаем
+    try {
+        const records = await listAccessRecords();
+        const taken = new Set(Object.keys(records).map(uid => (records[uid] || {}).employeeId).filter(Boolean));
+        selfCandidates = selfCandidates.filter(item => !taken.has(item.id));
+    } catch (error) {
+        console.warn('[login] не удалось проверить занятые карточки:', error);
+    }
+
+    selfCandidates.sort((a, b) => String(a.name).localeCompare(String(b.name), 'ru'));
+
+    selfQuery = '';
+    el('self-search').value = '';
+    renderSelfList();
+    showStep(stepSelf);
+    el('self-search').focus();
+}
+
+function renderSelfList() {
+    const list = el('self-list');
+    const query = selfQuery.trim().toLowerCase();
+    const items = selfCandidates
+        .filter(item => !query || String(item.name).toLowerCase().includes(query))
+        .slice(0, 100);
+
+    list.innerHTML = '';
+
+    if (items.length === 0) {
+        const empty = document.createElement('div');
+        empty.className = 'login__hint';
+        empty.textContent = 'Никого не нашли — нажмите «Меня нет в списке»';
+        list.appendChild(empty);
+        return;
+    }
+
+    items.forEach(item => {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'login__list-item';
+        button.textContent = item.name || '(без имени)';
+        button.addEventListener('click', () => pickSelf(item));
+        list.appendChild(button);
+    });
+}
+
+async function pickSelf(candidate) {
+    const errorNode = el('self-error');
+    showError(errorNode, '');
+
+    try {
+        const result = await attachEmployeeToSelf(candidate.id);
+        if (!result.ok) {
+            showError(errorNode, 'Не удалось привязать карточку, попробуйте ещё раз');
+            return;
+        }
+
+        rememberLastUser(candidate.id, candidate.name);
+        logEvent({ action: 'auth.attach', message: `Привязался к карточке «${candidate.name}»`, targetId: candidate.id, targetName: candidate.name });
+        await showProfileStep(candidate.id, candidate.name);
+    } catch (error) {
+        console.error('[login] привязка карточки:', error);
+        showError(errorNode, 'Не удалось привязать карточку, попробуйте ещё раз');
+    }
+}
+
+// «Меня нет в списке» — создаём свою карточку сотрудника
+async function createOwnCard() {
+    const errorNode = el('self-error');
+    if (!pendingSignup) return;
+
+    showError(errorNode, '');
+
+    try {
+        const { doc, setDoc } = window.firestore;
+        const ref = doc(window.db, 'vacationData_v2', String(currentYear), 'users', pendingSignup.employeeId);
+
+        await setDoc(ref, {
+            name: pendingSignup.name,
+            color: '#' + Math.floor(Math.random() * 16777215).toString(16).padStart(6, '0'),
+            vacations: [],
+            order: Date.now(),
+            isHidden: false,
+            isVisible: true,
+            groupId: ''
+        });
+
+        rememberLastUser(pendingSignup.employeeId, pendingSignup.name);
+        await showProfileStep(pendingSignup.employeeId, pendingSignup.name);
+    } catch (error) {
+        console.error('[login] создание карточки:', error);
+        showError(errorNode, 'Не удалось создать карточку, попробуйте ещё раз');
+    }
+}
+
+el('self-search').addEventListener('input', (event) => {
+    selfQuery = event.target.value;
+    renderSelfList();
+});
+
+el('self-create').addEventListener('click', createOwnCard);
+
+el('self-skip').addEventListener('click', () => {
+    if (!pendingSignup) return;
+    logEvent({ action: 'auth.signup', message: `Зарегистрировался без привязки: ${pendingSignup.name}`, targetName: pendingSignup.name });
+    finishLogin('', pendingSignup.name, ROLES.USER, currentYear);
 });
 
 // --- старт ---
