@@ -753,7 +753,7 @@ el('email-bootstrap').addEventListener('click', async () => {
         return;
     }
 
-    const inviteCode = prompt('Код приглашения (прежний пароль команды):');
+    const inviteCode = prompt('Код приглашения (общий пароль команды):');
     if (!inviteCode) return;
 
     try {
