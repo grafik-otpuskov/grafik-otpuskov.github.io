@@ -650,6 +650,19 @@ el('email-submit').addEventListener('click', async () => {
 
         try { localStorage.setItem(LAST_EMAIL_KEY, email); } catch (error) { /* не критично */ }
 
+        // Аккаунт есть, но карточка не привязана — предлагаем найти себя в графике
+        if (!result.access.employeeId) {
+            logEvent({
+                action: 'auth.login',
+                message: `Вход без карточки: ${result.access.name || email}`,
+                targetName: result.access.name || email
+            });
+
+            pendingSignup = { name: result.access.name || '', employeeId: '', fromLogin: true };
+            await openSelfStep();
+            return;
+        }
+
         logEvent({
             action: 'auth.login',
             message: `Вход: ${result.access.name || email} (${result.access.role === ROLES.ADMIN ? 'администратор' : 'сотрудник'})`,
@@ -982,6 +995,13 @@ async function pickSelf(candidate) {
             } catch (error) {
                 console.warn('[login] не удалось записать почту в карточку:', error);
             }
+        }
+
+        // Если привязка идёт при обычном входе — сразу в приложение, форму профиля не показываем
+        if (pendingSignup && pendingSignup.fromLogin) {
+            rememberLastUser(candidate.id, candidate.name);
+            finishLogin(candidate.id, candidate.name, ROLES.USER, currentYear);
+            return;
         }
 
         logEvent({ action: 'auth.attach', message: `Привязался к карточке «${candidate.name}»`, targetId: candidate.id, targetName: candidate.name });
