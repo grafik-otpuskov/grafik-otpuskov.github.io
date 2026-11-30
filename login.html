@@ -37,8 +37,44 @@
         </div>
 
         <div class="login__card" id="login-card">
+            <!-- Шаг 0: вход по почте (Firebase Auth) -->
+            <section class="login__step" id="step-email">
+                <h2 class="login__step-title">Вход</h2>
+                <p class="login__hint">Введите свою почту и пароль.</p>
+                <input type="email" class="login__input" id="email-input" placeholder="Почта"
+                    autocomplete="username" />
+                <input type="password" class="login__input" id="email-password" placeholder="Пароль"
+                    autocomplete="current-password" />
+                <button type="button" class="btn btn_add login__submit" id="email-submit">Войти</button>
+                <div class="login__error" id="email-error" hidden></div>
+                <div class="login__notice" id="email-notice" hidden></div>
+                <button type="button" class="login__link" id="email-reset">Забыли пароль? Отправить письмо</button>
+                <button type="button" class="login__link" id="email-signup">Первый раз здесь — зарегистрироваться</button>
+                <button type="button" class="login__link" id="email-old-way">Войти по коду команды (как раньше)</button>
+            </section>
+
+            <!-- Регистрация: аккаунт Firebase Auth + код приглашения -->
+            <section class="login__step" id="step-signup" hidden>
+                <h2 class="login__step-title">Регистрация</h2>
+                <p class="login__hint">Нужен код приглашения — его выдаёт администратор (прежний «пароль команды»).</p>
+                <div class="login__row">
+                    <input type="text" class="login__input" id="signup-last" placeholder="Фамилия *" autocomplete="off" />
+                    <input type="text" class="login__input" id="signup-first" placeholder="Имя *" autocomplete="off" />
+                </div>
+                <input type="email" class="login__input" id="signup-email" placeholder="Почта *" autocomplete="off" />
+                <input type="password" class="login__input" id="signup-password" placeholder="Пароль (не короче 6 символов) *"
+                    autocomplete="new-password" />
+                <input type="password" class="login__input" id="signup-password2" placeholder="Повторите пароль *"
+                    autocomplete="new-password" />
+                <input type="password" class="login__input" id="signup-invite" placeholder="Код приглашения *"
+                    autocomplete="off" />
+                <button type="button" class="btn btn_add login__submit" id="signup-submit">Создать и продолжить</button>
+                <div class="login__error" id="signup-error" hidden></div>
+                <button type="button" class="login__link" id="signup-cancel">← Назад</button>
+            </section>
+
             <!-- Шаг 1: общий пароль команды -->
-            <section class="login__step" id="step-team">
+            <section class="login__step" id="step-team" hidden>
                 <h2 class="login__step-title">Вход в систему</h2>
                 <p class="login__hint">Введите общий пароль команды</p>
                 <input type="password" class="login__input" id="team-password" placeholder="Пароль команды"

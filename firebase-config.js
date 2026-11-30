@@ -17,6 +17,15 @@ import {
     getCountFromServer, // __ для журнала: контроль объёма
     persistentLocalCache // <--- НОВЫЙ КЭШ
 } from "https://www.gstatic.com/firebasejs/12.7.0/firebase-firestore.js";
+import {
+    getAuth,
+    signInWithEmailAndPassword,
+    createUserWithEmailAndPassword,
+    signOut as firebaseSignOut,
+    onAuthStateChanged,
+    sendPasswordResetEmail,
+    updatePassword
+} from "https://www.gstatic.com/firebasejs/12.7.0/firebase-auth.js";
 
 const firebaseConfig = {
     apiKey: "AIzaSyAZTTvp4KIf_j5Dop59SIW6n8X2GBZvZE0",
@@ -29,12 +38,25 @@ const firebaseConfig = {
 
 const app = initializeApp(firebaseConfig);
 
-// Инициализируем Firestore с правильным локальным кэшем
+// Активируем локальный кэш Firestore
 const db = initializeFirestore(app, {
     localCache: persistentLocalCache()
 });
 
+// --- Firebase Auth: по-настоящему защищённый вход (этап B) ---
+const auth = getAuth(app);
+
 window.db = db;
+window.auth = auth;
+window.firebaseAuth = {
+    getAuth,
+    signInWithEmailAndPassword,
+    createUserWithEmailAndPassword,
+    signOut: firebaseSignOut,
+    onAuthStateChanged,
+    sendPasswordResetEmail,
+    updatePassword
+};
 window.firestore = {
     collection,
     doc,
@@ -77,5 +99,7 @@ if (APP_CHECK_SITE_KEY) {
 
 export {
     db, collection, doc, setDoc, getDoc, getDocs, deleteDoc, onSnapshot,
-    query, orderBy, limit, startAfter, where, getCountFromServer
+    query, orderBy, limit, startAfter, where, getCountFromServer,
+    auth, getAuth, signInWithEmailAndPassword, createUserWithEmailAndPassword,
+    firebaseSignOut, onAuthStateChanged, sendPasswordResetEmail, updatePassword
 };

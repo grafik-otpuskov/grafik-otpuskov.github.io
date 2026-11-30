@@ -1,0 +1,360 @@
+.content-main {
+    width: 100%;
+    overflow: visible;
+}
+
+.calendar {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 16px;
+    align-items: stretch;
+}
+
+@media (max-width: 1200px) {
+    .calendar {
+        grid-template-columns: repeat(2, 1fr);
+    }
+}
+
+@media (max-width: 768px) {
+    .calendar {
+        grid-template-columns: 1fr;
+    }
+}
+
+.calendar__month {
+    background: var(--bg-main);
+    border: 1px solid var(--border-color);
+    border-radius: 12px;
+    padding: 14px;
+    box-shadow: var(--shadow);
+    display: flex;
+    flex-direction: column;
+}
+
+.calendar__month:hover {
+    box-shadow: var(--shadow-hover);
+}
+
+.calendar__title {
+    margin: 0 0 12px 0;
+    font-size: 16px;
+    font-weight: 600;
+    text-align: center;
+    color: var(--text-primary);
+    padding-bottom: 8px;
+    border-bottom: 1px solid var(--border-color);
+}
+
+.calendar__area {
+    display: grid;
+    grid-template-columns: repeat(7, 1fr);
+    gap: 4px;
+    align-content: start;
+    flex: 1;
+}
+
+.calendar__day {
+    aspect-ratio: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 15px;
+    font-weight: 500;
+    color: var(--text-secondary);
+    border-radius: 6px;
+    position: relative;
+    user-select: none;
+}
+
+.calendar__day:empty {
+    background: transparent;
+    pointer-events: none;
+}
+
+.calendar__day[id^="dayid"] {
+    cursor: pointer;
+    background: var(--bg-card);
+    transition: all 0.15s ease;
+}
+
+.calendar__day[id^="dayid"]:hover {
+    background: var(--bg-hover);
+    transform: scale(1.05);
+    z-index: 10;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
+}
+
+.calendar__day_dayoff {
+    color: var(--text-weekend);
+    background: rgba(239, 68, 68, 0.05);
+}
+
+.calendar__day.selected {
+    background: rgba(59, 130, 246, 0.2) !important;
+    border: 1px solid var(--accent-blue) !important;
+    color: var(--text-primary) !important;
+}
+
+.calendar__day.selected:hover {
+    background: rgba(59, 130, 246, 0.4) !important;
+}
+
+/* Точки отпусков (позиция задаётся инлайново в calendar-grid.js) */
+.calendar__span {
+    position: absolute;
+    bottom: 3px;
+    width: 6px;
+    /* Чуть увеличили */
+    height: 6px;
+    border-radius: 50%;
+    display: inline-block;
+    cursor: pointer;
+    z-index: 6;
+    transform: translateX(-50%);
+}
+
+/* Счётчик «+N» в правом нижнем углу дня */
+.calendar__span-plus {
+    position: absolute;
+    right: 1px;
+    bottom: 1px;
+    font-size: 10px;
+    line-height: 1;
+    font-weight: 700;
+    color: var(--text-secondary);
+    cursor: pointer;
+    z-index: 6;
+}
+
+.calendar__span-plus:hover {
+    color: var(--text-primary);
+}
+
+/* --- ТУЛТИП --- */
+.calendar__tooltip {
+    position: absolute;
+    bottom: 100%;
+    left: 50%;
+    transform: translateX(-50%) translateY(-8px);
+    background: var(--bg-card);
+    border: 1px solid var(--border-color);
+    border-radius: 8px;
+    padding: 8px 12px;
+    box-shadow: var(--shadow-hover);
+    z-index: 100;
+    opacity: 0;
+    visibility: hidden;
+    /* Задержка на исчезновение 0.4с */
+    transition: opacity 0.2s ease 0.4s, transform 0.2s ease 0.4s, visibility 0.2s 0.4s;
+    pointer-events: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    min-width: 140px;
+    white-space: nowrap;
+}
+
+/* ОГРОМНАЯ невидимая дорожка для мышки (от точки до тултипа) */
+.calendar__tooltip::before {
+    content: '';
+    position: absolute;
+    bottom: -100%;
+    /* Перекрываем всё пространство вниз */
+    left: -20px;
+    right: -20px;
+    height: 100%;
+    background: transparent;
+}
+
+/* Показываем тултип при наведении на ячейку с классом --hovered */
+.calendar__day[id^="dayid"].calendar__day--hovered .calendar__tooltip {
+    opacity: 1;
+    visibility: visible;
+    transform: translateX(-50%) translateY(-4px);
+    /* Убираем задержку при появлении */
+    transition: opacity 0.2s ease 0s, transform 0.2s ease 0s, visibility 0.2s 0s;
+}
+
+/* А также если навели на сам тултип */
+.calendar__tooltip:hover {
+    opacity: 1;
+    visibility: visible;
+    transform: translateX(-50%) translateY(-4px);
+    transition: opacity 0.2s ease 0s, transform 0.2s ease 0s, visibility 0.2s 0s;
+}
+
+.calendar__tooltip-item {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 13px;
+    color: var(--text-primary);
+}
+
+.calendar__tooltip-dot {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    flex-shrink: 0;
+}
+
+.calendar__tooltip-delete {
+    background: transparent;
+    border: none;
+    color: var(--text-muted);
+    cursor: pointer;
+    font-size: 12px;
+    padding: 0 2px;
+    margin-left: auto;
+    border-radius: 3px;
+    transition: all 0.2s;
+    opacity: 0.7;
+}
+
+.calendar__tooltip-delete:hover {
+    color: var(--accent-red);
+    background: rgba(239, 68, 68, 0.2);
+    opacity: 1;
+}
+
+/* Подсветка отпусков сотрудника при наведении на его карточку в панели */
+.calendar__day--user-hover {
+    background: rgba(59, 130, 246, 0.14) !important;
+    outline: 2px solid var(--user-hover-color, var(--accent-blue));
+    outline-offset: -2px;
+}
+
+/* Подсветка конкретного периода (наведение на блок отпуска в карточке).
+   Отличается от подсветки «все отпуска»: заливка + внутренняя рамка цветом. */
+.calendar__day--period-hover {
+    background: rgba(255, 255, 255, 0.12) !important;
+    box-shadow: inset 0 0 0 2px var(--period-color, var(--accent-blue));
+}
+
+.calendar__day--highlighted {
+    background: rgba(59, 130, 246, 0.3) !important;
+    border: 1px solid var(--accent-blue) !important;
+}
+
+.calendar__day--to-delete {
+    background: rgba(239, 68, 68, 0.2) !important;
+    border: 1px solid var(--accent-red) !important;
+    animation: pulse-red 1s infinite;
+}
+
+@keyframes pulse-red {
+    0% {
+        box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.4);
+    }
+
+    70% {
+        box-shadow: 0 0 0 6px rgba(239, 68, 68, 0);
+    }
+
+    100% {
+        box-shadow: 0 0 0 0 rgba(239, 68, 68, 0);
+    }
+}
+
+/* --- Поповер календаря --- */
+.calendar-popover {
+    position: absolute;
+    background: var(--bg-card);
+    border: 1px solid var(--border-color);
+    border-radius: 8px;
+    padding: 8px 12px;
+    box-shadow: var(--shadow-hover);
+    z-index: 9999;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    min-width: 160px;
+    white-space: nowrap;
+}
+
+.calendar-popover-item {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 13px;
+    color: var(--text-primary);
+    padding: 4px;
+    border-radius: 4px;
+    transition: background 0.2s;
+}
+
+.calendar-popover-item:hover {
+    background: var(--bg-hover);
+}
+
+.calendar-popover-dot {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    flex-shrink: 0;
+}
+
+.calendar-popover-delete {
+    background: transparent;
+    border: none;
+    color: var(--text-muted);
+    cursor: pointer;
+    font-size: 12px;
+    padding: 0 2px;
+    margin-left: auto;
+    border-radius: 3px;
+    transition: all 0.2s;
+    opacity: 0.7;
+}
+
+.calendar-popover-delete:hover {
+    color: var(--accent-red);
+    background: rgba(239, 68, 68, 0.2);
+    opacity: 1;
+}
+
+/* --- Простой тултип при наведении --- */
+.calendar__simple-tooltip {
+    position: absolute;
+    bottom: 100%;
+    left: 50%;
+    transform: translateX(-50%) translateY(-8px);
+    background: var(--bg-card);
+    border: 1px solid var(--border-color);
+    border-radius: 6px;
+    padding: 6px 10px;
+    box-shadow: var(--shadow-hover);
+    z-index: 50;
+    opacity: 0;
+    visibility: hidden;
+    transition: opacity 0.15s ease, transform 0.15s ease, visibility 0.15s;
+    pointer-events: none;
+    /* МЫШЬ ПРОХОДИТ СКВОЗЬ ТУЛТИП */
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    white-space: nowrap;
+}
+
+/* Показываем при наведении на ячейку */
+.calendar__day[id^="dayid"]:hover .calendar__simple-tooltip {
+    opacity: 1;
+    visibility: visible;
+    transform: translateX(-50%) translateY(-4px);
+}
+
+.calendar__simple-tooltip-item {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 12px;
+    color: var(--text-primary);
+}
+
+.calendar__simple-tooltip-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    flex-shrink: 0;
+}
