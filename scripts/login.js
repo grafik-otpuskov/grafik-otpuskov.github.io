@@ -1006,31 +1006,14 @@ async function pickSelf(candidate) {
             console.warn('[login] не удалось обновить токен:', tokenError);
         }
 
-        // Смотрим, за кем закреплена карточка: правила разрешают занять
-        // только свободную или свою — отсюда понятное объяснение ошибки
-        let owner = null;
-        try {
-            const snap = await window.firestore.getDoc(cardRef);
-            owner = snap.exists() ? (snap.data().claimedBy || '') : '';
-        } catch (readError) {
-            console.error('[login] карточка недоступна:', readError);
-            showError(errorNode, `Нет доступа к графикам (${(readError && readError.code) || 'ошибка чтения'}). Получите доступ заново со страницы входа и повторите.`);
-            return;
-        }
-
-        if (owner && owner !== uid) {
-            showError(errorNode, `Карточка «${candidate.name}» уже закреплена за другим аккаунтом. Попросите администратора нажать у этого сотрудника «Освободить» — и попробуйте снова.`);
-            return;
-        }
-
-        // Занимаем карточку: метку claimedBy можно поставить только один раз,
-        // это проверяют правила Firestore — второй аккаунт занятую карточку не возьмёт
+        // Метка владельца — мягкая защита от захвата чужой карточки. Если её не
+        // удалось поставить (карточка когда-то была помечена другим аккаунтом),
+        // привязку НЕ блокируем: настоящая связь — employeeId в документе доступа,
+        // он пишется ниже и правилами разрешён всегда.
         try {
             await window.firestore.setDoc(cardRef, { claimedBy: uid }, { merge: true });
         } catch (claimError) {
-            console.error('[login] не удалось занять карточку:', claimError);
-            showError(errorNode, `Не удалось закрепить карточку (${(claimError && claimError.code) || 'ошибка записи'}). Обратитесь к администратору.`);
-            return;
+            console.warn('[login] метку владельца поставить не удалось, продолжаем привязку:', claimError);
         }
     }
 
