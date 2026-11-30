@@ -644,7 +644,22 @@ el('email-submit').addEventListener('click', async () => {
         const result = await signIn(email, password);
 
         if (!result.ok) {
-            showError(errorNode, describeAuthError(result.reason));
+            const reason = describeAuthError(result.reason);
+
+            showError(errorNode, reason);
+
+            // Неудачную попытку входа пишем в журнал: у человека ещё нет сессии,
+            // поэтому правило Firestore разрешает такие записи без авторизации
+            logEvent({
+                action: 'auth.login_failed',
+                level: 'warn',
+                message: `Неудачный вход: ${email} — ${reason}`,
+                targetName: email,
+                actorName: email,
+                details: { email, reason: result.reason },
+                year: resolveYear()
+            });
+
             return;
         }
 

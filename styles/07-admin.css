@@ -39,6 +39,11 @@
     max-width: 420px;
 }
 
+/* У кнопок display: inline-flex, поэтому атрибут hidden сам по себе не срабатывает */
+.admin-panel__search .btn[hidden] {
+    display: none;
+}
+
 .admin-panel__table {
     max-height: 42vh;
     overflow: auto;
@@ -245,10 +250,6 @@
     color: var(--text-muted);
 }
 
-.column-menu__item_hidden {
-    display: none;
-}
-
 .column-menu__item {
     display: flex;
     align-items: center;
@@ -267,6 +268,12 @@
 .column-menu__item input {
     margin: 0;
     accent-color: var(--accent-green);
+}
+
+/* Скрытые при поиске значения. Идёт ПОСЛЕ .column-menu__item: при равной
+   специфичности выигрывает последнее правило, иначе display:flex не даст скрыть */
+.column-menu__item_hidden {
+    display: none;
 }
 
 /* --- Смена почты для входа (компактная строка) --- */

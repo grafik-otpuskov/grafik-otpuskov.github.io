@@ -64,6 +64,7 @@ function trimDetails(details) {
  * @param {string} [event.message] — человекочитаемое описание
  * @param {string} [event.targetId]
  * @param {string} [event.targetName]
+ * @param {string} [event.actorName] — кто действовал (для событий без сессии, например неудачного входа)
  * @param {object} [event.details]
  * @param {number} [event.year]
  */
@@ -73,6 +74,7 @@ export async function logEvent({
     message = '',
     targetId = '',
     targetName = '',
+    actorName = '',
     details = null,
     year
 } = {}) {
@@ -83,7 +85,7 @@ export async function logEvent({
         category: categoryOf(action),
         message: String(message || '').slice(0, MAX_MESSAGE),
         actorId: getCurrentUserId(),
-        actorName: getCurrentUserName() || getRoleLabel() || 'Администратор',
+        actorName: String(actorName || getCurrentUserName() || getRoleLabel() || 'Администратор').slice(0, 120),
         actorRole: getRoleLabel(),
         targetId: String(targetId || ''),
         targetName: String(targetName || '').slice(0, 120),

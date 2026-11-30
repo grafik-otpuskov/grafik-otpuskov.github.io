@@ -5,7 +5,7 @@
 // обычным сотрудникам с ролью admin она не показывается — им роль даёт права
 // в календаре, но не доступ к паролям и управлению всеми.
 
-import { state } from './state.js';
+import { state, stateEvents } from './state.js';
 import {
     ROLES, ROLE_LABELS, listAccessRecords, setEmployeeRole, sendResetForEmployee,
     deleteAccessByEmployee, detachEmployeeFromAccount, setTeamPassword, setAdminPassword, hasAdminPassword
@@ -124,6 +124,27 @@ function setStatus(text, isError = false) {
 
     statusNode.textContent = text || '';
     statusNode.classList.toggle('profile-norm__warn', !!isError);
+}
+
+// Ждём, пока приложение определит год и загрузит данные: при быстром открытии
+// панели список сотрудников оказывался пустым — год ещё не был выбран.
+async function waitForState() {
+    if (!state.loading) return;
+
+    await new Promise(resolve => {
+        let timer = null;
+
+        const done = () => {
+            stateEvents.removeEventListener('statechange', check);
+            if (timer) clearTimeout(timer);
+            resolve();
+        };
+
+        const check = () => { if (!state.loading) done(); };
+
+        stateEvents.addEventListener('statechange', check);
+        timer = setTimeout(done, 6000);   // на всякий случай не ждём бесконечно
+    });
 }
 
 async function loadData() {
@@ -733,6 +754,7 @@ export async function renderAdminPanel(container) {
     setStatus('Загружаем сотрудников…');
 
     try {
+        await waitForState();
         await loadData();
         renderUsers();
         await refreshAdminPasswordHint();
