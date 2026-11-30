@@ -348,7 +348,7 @@ function renderUsers() {
     const admins = Object.keys(access).filter(uid => (access[uid] || {}).role === ROLES.ADMIN).length;
     const narrowed = rows.length !== users.length;
 
-    setStatus(`Сотрудников: ${users.length}`
+    setStatus(`Год: ${state.year} · сотрудников: ${users.length}`
         + (narrowed ? ` · показано: ${rows.length}` : '')
         + ` · администраторов: ${admins}`);
 
