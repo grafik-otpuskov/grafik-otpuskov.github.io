@@ -4,10 +4,11 @@ import { state, stateEvents } from './state.js';
 import { loadDictionaries } from './dictionaries.js';
 import { PROFILE_FIELDS, PROFILE_SECTIONS, getProfile, getEntitlement, isParentalLeave, toTemplateDate, sanitizeProfile, validateProfile, hasProfileErrors, composeFullName } from './profile.js';
 import { createProfileForm } from './profile-form.js';
-import { canEditUser, getCurrentUserId, clearSession, isAdmin, isKnownAdmin } from './auth.js';
+import { canEditUser, getCurrentUserId, clearSession, isAdmin, isKnownAdmin, changeLoginEmail } from './auth.js';
 import { logEvent } from './log.js';
+import { showNoticeLong } from './notice.js';
 import { renderAdminPanel } from './admin-panel.js';
-import { renderAccountBox, clearAccountBox } from './account-box.js';
+import { renderAccountRow, clearAccountBox, getLoginEmail, describeEmailError } from './account-box.js';
 
 const el = (id) => document.getElementById(id);
 const escapeHtml = (value) => String(value ?? '')
@@ -19,6 +20,7 @@ const escapeHtml = (value) => String(value ?? '')
 let profileForm = null;
 let currentUser = null;
 let editable = false;
+let pendingEmail = '';   // почта входа, которую подтверждает пользователь
 
 export function initProfileModal() {
     const popup = el('profile-popup');
@@ -56,8 +58,7 @@ export async function openProfileModal(userId) {
     // нет (вход «Администратор»), и когда он привязан к сотруднику
     const showAdminPanel = isAdmin() && (!userId || userId === getCurrentUserId());
 
-    // Блок «Почта для входа» показываем только там, где он уместен
-    clearAccountBox(el('profile-account'));
+    resetEmailConfirm();
 
     if (showAdminPanel) {
         el('profile-popup-title').textContent = 'Администрирование';
@@ -67,7 +68,7 @@ export async function openProfileModal(userId) {
         popup.classList.add('popup_opened');
 
         await renderAdminPanel(el('profile-popup-content'));
-        renderAccountBox(el('profile-account'));
+        renderAccountRow(el('profile-account'));
         return;
     }
 
@@ -95,10 +96,6 @@ export async function openProfileModal(userId) {
 
     el('profile-popup-content').replaceChildren(...(adminBadge ? [adminBadge, content] : [content]));
     updateNormSummary();
-
-    // В своём профиле можно сменить почту для входа
-    if (isOwnProfile) renderAccountBox(el('profile-account'));
-
     popup.classList.add('popup_opened');
 
     // Чтобы переименовать было быстро: сразу ставим курсор в «Фамилия»,
@@ -119,7 +116,7 @@ export async function openProfileModal(userId) {
 
 export function closeProfileModal() {
     el('profile-popup').classList.remove('popup_opened');
-    clearAccountBox(el('profile-account'));
+    resetEmailConfirm();
     if (profileForm) {
         profileForm.destroy();
         profileForm = null;
@@ -204,6 +201,42 @@ function updateNormSummary() {
         + `<b>${getEntitlement(profile)}</b> календарных дней`;
 }
 
+// --- смена почты входа прямо в профиле ---
+// Поле «Почта» — это та же почта, что и для входа. Firebase требует подтвердить
+// личность, поэтому текущий пароль спрашиваем один раз — при сохранении.
+
+function resetEmailConfirm() {
+    pendingEmail = '';
+    clearAccountBox(el('profile-account'));
+    const save = el('profile-popup-save');
+    if (save) save.textContent = 'Сохранить';
+}
+
+function showEmailConfirm(email, message, kind) {
+    const box = el('profile-account');
+
+    if (pendingEmail !== email) {
+        pendingEmail = email;
+        box.innerHTML = `
+            <span class="account-box__text">Почта входа станет <b>${escapeHtml(email)}</b> — введите текущий пароль</span>
+            <input type="password" class="profile-form__input" id="account-password" placeholder="Текущий пароль" autocomplete="current-password" />
+            <div class="account-box__message" id="account-email-message" hidden></div>
+        `;
+        box.hidden = false;
+        el('profile-popup-save').textContent = 'Подтвердить';
+        const input = el('account-password');
+        if (input) input.focus();
+    }
+
+    const node = el('account-email-message');
+    if (!node) return;
+
+    node.textContent = message || '';
+    node.hidden = !message;
+    node.classList.toggle('account-box__message_error', kind === 'error');
+    node.classList.toggle('account-box__message_ok', kind === 'ok');
+}
+
 async function saveProfile() {
     if (!currentUser || !editable) return;
 
@@ -216,6 +249,47 @@ async function saveProfile() {
         if (profileForm && profileForm.showErrors) profileForm.showErrors(errors);
         el('profile-norm').innerHTML = '<span class="profile-norm__warn">Проверьте выделенные поля</span>';
         return;
+    }
+
+    // «Почта» в своём профиле — та же почта, что и для входа. Если её изменили,
+    // сначала меняем адрес аккаунта в Firebase (нужен текущий пароль).
+    const isOwn = currentUser.id === getCurrentUserId();
+    const newEmail = String(profile.email || '').trim();
+    const emailChanged = isOwn && !!newEmail
+        && newEmail.toLowerCase() !== String(getLoginEmail() || '').toLowerCase();
+
+    if (!emailChanged && pendingEmail) resetEmailConfirm();
+
+    if (emailChanged) {
+        const passwordNode = el('account-password');
+        const password = passwordNode ? passwordNode.value : '';
+
+        if (!password) {
+            showEmailConfirm(newEmail, '');
+            return;
+        }
+
+        button.disabled = true;
+        button.textContent = 'Меняем почту…';
+
+        let result;
+        try {
+            result = await changeLoginEmail(newEmail, password);
+        } catch (error) {
+            console.error('[profile] ошибка смены почты:', error);
+            result = { ok: false, reason: 'auth-error' };
+        }
+
+        if (!result.ok) {
+            button.disabled = false;
+            button.textContent = 'Подтвердить';
+            showEmailConfirm(newEmail, describeEmailError(result.reason), 'error');
+            return;
+        }
+
+        try { localStorage.setItem('vacationLastEmail', newEmail); } catch (error) { /* не критично */ }
+        resetEmailConfirm();
+        showNoticeLong(`Почта входа изменена на ${newEmail}`);
     }
 
     button.disabled = true;

@@ -119,23 +119,31 @@
     color: var(--text-secondary);
 }
 
-/* --- Смена почты для входа (свой профиль и панель администратора) --- */
+/* --- Смена почты для входа (компактная строка) --- */
 
 .account-box {
     display: flex;
-    flex-direction: column;
-    gap: 8px;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 10px;
     padding-top: 14px;
     border-top: 1px solid var(--border-color);
 }
 
-.account-box__current {
-    margin: 0;
+.account-box__text {
+    flex: 1 1 220px;
+    min-width: 180px;
     font-size: 13px;
     color: var(--text-secondary);
 }
 
+.account-box .profile-form__input {
+    flex: 0 1 210px;
+    min-width: 150px;
+}
+
 .account-box__message {
+    flex-basis: 100%;
     font-size: 12px;
     line-height: 1.5;
     color: var(--text-muted);

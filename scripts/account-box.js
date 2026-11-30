@@ -1,5 +1,8 @@
-// scripts/account-box.js — «Почта для входа»: смена адреса аккаунта Firebase.
-// Один и тот же блок показываем и в своём профиле, и в панели администратора.
+// scripts/account-box.js — почта для входа (адрес аккаунта Firebase).
+//
+// В профиле сотрудника почта меняется прямо в поле «Почта» — это одно и то же
+// поле и для входа, и для отчёта. Здесь живут общие помощники и компактная
+// строка для панели администратора (у неё нет формы профиля).
 
 import { changeLoginEmail, getCurrentUserId } from './auth.js';
 import { state } from './state.js';
@@ -13,10 +16,11 @@ const escapeHtml = (value) => String(value ?? '')
 
 const validEmail = (value) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(value || '').trim());
 
-const accountEmail = () => (window.auth && window.auth.currentUser && window.auth.currentUser.email) || '';
+// Текущая почта входа — адрес аккаунта Firebase
+export const getLoginEmail = () => (window.auth && window.auth.currentUser && window.auth.currentUser.email) || '';
 
 // Понятные тексты вместо кодов Firebase
-function describeError(reason) {
+export function describeEmailError(reason) {
     switch (reason) {
         case 'auth/invalid-email':
             return 'Проверьте адрес почты';
@@ -47,17 +51,33 @@ export function clearAccountBox(container) {
     container.replaceChildren();
 }
 
-export function renderAccountBox(container) {
+// Переносим новую почту в карточку сотрудника (у входа «Администратор» карточки может и не быть)
+export async function saveEmailToCard(email) {
+    const userId = getCurrentUserId();
+    if (!userId) return;
+
+    try {
+        await window.firestore.setDoc(
+            window.firestore.doc(window.db, 'vacationData_v2', String(state.year), 'users', userId),
+            { profile: { email } },
+            { merge: true }
+        );
+    } catch (error) {
+        console.warn('[account] не удалось записать почту в карточку:', error);
+    }
+}
+
+// Компактная строка «Почта для входа» для панели администратора:
+// у админа нет формы профиля, поэтому меняем почту прямо здесь.
+export function renderAccountRow(container) {
     if (!container) return;
 
-    const current = accountEmail();
     container.hidden = false;
     container.innerHTML = `
-        <div class="admin-panel__title">Почта для входа</div>
-        <p class="account-box__current">Сейчас: <b>${escapeHtml(current || '—')}</b></p>
+        <span class="account-box__text">Почта для входа: <b>${escapeHtml(getLoginEmail() || '—')}</b></span>
         <input type="email" class="profile-form__input" id="account-email" placeholder="Новая почта" autocomplete="off" />
         <input type="password" class="profile-form__input" id="account-password" placeholder="Текущий пароль" autocomplete="current-password" />
-        <button type="button" class="btn btn_add" id="account-email-save">Сменить почту</button>
+        <button type="button" class="btn btn_add" id="account-email-save">Сменить</button>
         <div class="account-box__message" id="account-email-message" hidden></div>
     `;
 
@@ -84,7 +104,7 @@ export function renderAccountBox(container) {
             emailInput.focus();
             return;
         }
-        if (email.toLowerCase() === accountEmail().toLowerCase()) {
+        if (email.toLowerCase() === getLoginEmail().toLowerCase()) {
             showMessage('Это и есть текущая почта — введите другую', 'error');
             emailInput.focus();
             return;
@@ -102,17 +122,16 @@ export function renderAccountBox(container) {
             const result = await changeLoginEmail(email, password);
 
             if (!result.ok) {
-                showMessage(describeError(result.reason), 'error');
+                showMessage(describeEmailError(result.reason), 'error');
                 return;
             }
 
             try { localStorage.setItem('vacationLastEmail', email); } catch (error) { /* не критично */ }
 
-            // Почту переносим и в карточку сотрудника — иначе профиль показывал бы старую
             await saveEmailToCard(email);
 
-            const currentNode = container.querySelector('.account-box__current');
-            if (currentNode) currentNode.innerHTML = `Сейчас: <b>${escapeHtml(email)}</b>`;
+            const textNode = container.querySelector('.account-box__text');
+            if (textNode) textNode.innerHTML = `Почта для входа: <b>${escapeHtml(email)}</b>`;
 
             emailInput.value = '';
             passwordInput.value = '';
@@ -120,10 +139,10 @@ export function renderAccountBox(container) {
             showNoticeLong(`Почта для входа изменена на ${email}`);
         } catch (error) {
             console.error('[account] не удалось сменить почту:', error);
-            showMessage(describeError('auth-error'), 'error');
+            showMessage(describeEmailError('auth-error'), 'error');
         } finally {
             saveButton.disabled = false;
-            saveButton.textContent = 'Сменить почту';
+            saveButton.textContent = 'Сменить';
         }
     };
 
@@ -133,20 +152,4 @@ export function renderAccountBox(container) {
             if (event.key === 'Enter') submit();
         });
     });
-}
-
-// Перенос новой почты в карточку сотрудника (у входа «Администратор» карточки может и не быть)
-async function saveEmailToCard(email) {
-    const userId = getCurrentUserId();
-    if (!userId) return;
-
-    try {
-        await window.firestore.setDoc(
-            window.firestore.doc(window.db, 'vacationData_v2', String(state.year), 'users', userId),
-            { profile: { email } },
-            { merge: true }
-        );
-    } catch (error) {
-        console.warn('[account] не удалось записать почту в карточку:', error);
-    }
 }
