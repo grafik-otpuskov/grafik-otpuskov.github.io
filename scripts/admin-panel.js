@@ -8,7 +8,7 @@
 import { state, stateEvents } from './state.js';
 import {
     ROLES, ROLE_LABELS, listAccessRecords, setEmployeeRole, sendResetForEmployee,
-    deleteAccessByEmployee, detachEmployeeFromAccount, setTeamPassword, setAdminPassword, hasAdminPassword
+    deleteAccessByEmployee, detachEmployeeFromAccount, setInviteCode
 } from './auth.js';
 import { showNoticeLong } from './notice.js';
 
@@ -563,63 +563,27 @@ document.addEventListener('keydown', (event) => {
 
 // --- действия ---
 
-// Меняем только роль: пароль не трогаем (saveUserAccess с password = null)
-async function refreshAdminPasswordHint() {
-    const hint = document.querySelector('.admin-panel__hint');
+// Код приглашения: его сотрудники вводят при получении доступа
+async function saveInviteCode() {
+    const input = document.getElementById('invite-code');
+    const value = input ? input.value.trim() : '';
 
-    try {
-        const isSet = await hasAdminPassword();
-        if (!hint) return;
-
-        hint.textContent = isSet
-            ? 'Отдельный пароль администратора задан — он используется для входа «Войти как администратор».'
-            : 'Отдельного пароля администратора пока нет — для входа админом работает пароль команды.';
-        hint.classList.toggle('admin-panel__hint_warn', !isSet);
-    } catch (error) {
-        console.warn('[admin] не удалось проверить пароль администратора:', error);
-    }
-}
-
-async function saveTeamPassword() {
-    const input = document.getElementById('team-password');
-    const value = input ? input.value : '';
-
-    if (!value || value.length < 4) {
-        setStatus('Пароль команды: не короче 4 символов', true);
+    if (value.length < 4) {
+        setStatus('Код приглашения: не короче 4 символов', true);
         return;
     }
 
     try {
-        await setTeamPassword(value);
+        await setInviteCode(value);
         input.value = '';
-        setStatus('Пароль команды обновлён');
-        showNoticeLong('Пароль команды обновлён');
+        setStatus('Код приглашения обновлён');
+        showNoticeLong('Код приглашения обновлён');
     } catch (error) {
-        console.error('[admin] не удалось сменить пароль команды:', error);
-        setStatus(`Не удалось сохранить пароль: ${error.message}`, true);
+        console.error('[admin] не удалось сменить код приглашения:', error);
+        setStatus(`Не удалось сохранить код: ${error.message}`, true);
     }
 }
 
-async function saveAdminPassword() {
-    const input = document.getElementById('admin-password');
-    const value = input ? input.value : '';
-
-    if (!value || value.length < 4) {
-        setStatus('Пароль администратора: не короче 4 символов', true);
-        return;
-    }
-
-    try {
-        await setAdminPassword(value);
-        input.value = '';
-        setStatus('Пароль администратора обновлён');
-        showNoticeLong('Пароль администратора обновлён');
-        await refreshAdminPasswordHint();
-    } catch (error) {
-        console.error('[admin] не удалось сменить пароль администратора:', error);
-        setStatus(`Не удалось сохранить пароль: ${error.message}`, true);
-    }
-}
 // Меняем роль: если аккаунт есть — пишем в него, если нет — запоминаем до получения доступа
 async function changeRole(user, role) {
 
@@ -742,23 +706,17 @@ function buildPanelHtml() {
             </div>
 
             <div class="admin-panel__section">
-                <div class="admin-panel__title">Пароли</div>
+                <div class="admin-panel__title">Код приглашения</div>
 
                 <div class="admin-pass">
-                    <label class="admin-pass__label" for="team-password">Пароль команды</label>
-                    <input type="password" class="profile-form__input" id="team-password"
-                        placeholder="Новый пароль команды" autocomplete="new-password" />
-                    <button type="button" class="btn btn_add" id="team-password-save">Сохранить</button>
+                    <label class="admin-pass__label" for="invite-code">Код приглашения</label>
+                    <input type="text" class="profile-form__input" id="invite-code"
+                        placeholder="Новый код приглашения" autocomplete="off" />
+                    <button type="button" class="btn btn_add" id="invite-code-save">Сохранить</button>
                 </div>
 
-                <div class="admin-pass">
-                    <label class="admin-pass__label" for="admin-password">Пароль администратора</label>
-                    <input type="password" class="profile-form__input" id="admin-password"
-                        placeholder="Новый пароль администратора" autocomplete="new-password" />
-                    <button type="button" class="btn btn_add" id="admin-password-save">Сохранить</button>
-                </div>
-
-                <div class="admin-panel__hint"></div>
+                <div class="admin-panel__hint">Этот код сотрудники вводят при получении доступа —
+                    вместе со своей почтой и паролем.</div>
             </div>
 
             <div class="admin-panel__status" id="admin-status"></div>
@@ -777,11 +735,8 @@ export async function renderAdminPanel(container) {
     const resetFiltersButton = document.getElementById('admin-filters-reset');
     if (resetFiltersButton) resetFiltersButton.addEventListener('click', resetFilters);
 
-    const teamButton = document.getElementById('team-password-save');
-    if (teamButton) teamButton.addEventListener('click', saveTeamPassword);
-
-    const adminButton = document.getElementById('admin-password-save');
-    if (adminButton) adminButton.addEventListener('click', saveAdminPassword);
+    const inviteButton = document.getElementById('invite-code-save');
+    if (inviteButton) inviteButton.addEventListener('click', saveInviteCode);
 
     setStatus('Загружаем сотрудников…');
 
@@ -789,7 +744,6 @@ export async function renderAdminPanel(container) {
         await waitForState();
         await loadData();
         renderUsers();
-        await refreshAdminPasswordHint();
     } catch (error) {
         console.error('[admin] не удалось загрузить данные:', error);
         setStatus(`Не удалось загрузить сотрудников: ${error.message}`, true);
