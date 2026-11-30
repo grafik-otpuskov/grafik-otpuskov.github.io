@@ -394,6 +394,43 @@ export async function bootstrapAccess(email, password, inviteCode) {
     return { ok: true, uid, role };
 }
 
+// --- работа с ролями и паролями по сотруднику (для админки) ---
+// Роль теперь живёт в access/{uid}, поэтому ищем документ доступа по сотруднику.
+
+export async function findAccessKeyByEmployee(employeeId) {
+    if (!employeeId) return '';
+    const records = await listAccessRecords();
+    return Object.keys(records).find(uid => (records[uid] || {}).employeeId === employeeId) || '';
+}
+
+export async function setEmployeeRole(employeeId, role) {
+    const uid = await findAccessKeyByEmployee(employeeId);
+    if (!uid) return { ok: false, reason: 'no-account' };
+
+    await window.firestore.setDoc(docRef(ACCESS_COLLECTION, uid), { role }, { merge: true });
+    return { ok: true, uid };
+}
+
+// Пароль меняет сам сотрудник — администратор только отправляет письмо
+export async function sendResetForEmployee(employeeId) {
+    const uid = await findAccessKeyByEmployee(employeeId);
+    if (!uid) return { ok: false, reason: 'no-account' };
+
+    const record = await readAccessByUid(uid);
+    const email = record && record.email;
+    if (!email) return { ok: false, reason: 'no-email' };
+
+    await requestPasswordReset(email);
+    return { ok: true, email };
+}
+
+export async function deleteAccessByEmployee(employeeId) {
+    const uid = await findAccessKeyByEmployee(employeeId);
+    if (!uid) return false;
+    await window.firestore.deleteDoc(docRef(ACCESS_COLLECTION, uid));
+    return true;
+}
+
 // --- кто из сотрудников администратор (для значков в интерфейсе) ---
 
 let adminIds = null;

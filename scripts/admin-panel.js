@@ -7,8 +7,8 @@
 
 import { state } from './state.js';
 import {
-    ROLES, ROLE_LABELS, listAccessRecords, saveUserAccess, resetUserPassword,
-    setTeamPassword, setAdminPassword, hasAdminPassword
+    ROLES, ROLE_LABELS, listAccessRecords, setEmployeeRole, sendResetForEmployee,
+    deleteAccessByEmployee, setTeamPassword, setAdminPassword, hasAdminPassword
 } from './auth.js';
 import { showNoticeLong } from './notice.js';
 
@@ -199,7 +199,7 @@ async function saveAdminPassword() {
         setStatus(`Не удалось сохранить пароль: ${error.message}`, true);
     }
 }
-// Меняем только роль: пароль не трогаем (saveUserAccess с password = null)
+// Меняем роль в документе доступа (он привязан к аккаунту Firebase)
 async function changeRole(user, role) {
 
     const nextRole = ROLE_OPTIONS.includes(role) ? role : ROLES.USER;
@@ -207,8 +207,15 @@ async function changeRole(user, role) {
     if (select) select.disabled = true;
 
     try {
-        await saveUserAccess(user.id, user.name, null, nextRole);
-        access[user.id] = { ...(access[user.id] || {}), name: user.name, role: nextRole };
+        const result = await setEmployeeRole(user.id, nextRole);
+
+        if (!result.ok) {
+            setStatus(`«${user.name}»: роль назначится после того, как человек зарегистрируется (аккаунта пока нет)`, true);
+            setTimeout(() => renderUsers(), 2500);
+            return;
+        }
+
+        access[result.uid] = { ...(access[result.uid] || {}), name: user.name, role: nextRole };
         showNoticeLong(`Роль «${user.name}»: ${ROLE_LABELS[nextRole]}`);
         renderUsers();
     } catch (error) {
@@ -218,20 +225,24 @@ async function changeRole(user, role) {
     }
 }
 
-// Сброс пароля: запись доступа пересоздаётся без хеша —
-// сотрудник придумает новый пароль при следующем входе
+// Пароль сотрудник меняет сам: администратор отправляет письмо Firebase
 async function resetPassword(user) {
-    if (!confirm(`Сбросить пароль «${user.name}»?\n\nПри следующем входе сотрудник придумает новый пароль.`)) return;
+    if (!confirm(`Отправить «${user.name}» письмо для смены пароля?`)) return;
 
     try {
-        const role = roleOf(user.id);
-        await resetUserPassword(user.id, user.name, role);
-        access[user.id] = { name: user.name, role, updatedAt: Date.now() };
-        renderUsers();
-        showNoticeLong(`Пароль «${user.name}» сброшен`);
+        const result = await sendResetForEmployee(user.id);
+
+        if (!result.ok) {
+            setStatus(result.reason === 'no-account'
+                ? 'У сотрудника ещё нет аккаунта — смена пароля не нужна'
+                : 'В доступе не указана почта — письмо отправить некуда', true);
+            return;
+        }
+
+        showNoticeLong(`Письмо для смены пароля отправлено на ${result.email}`);
     } catch (error) {
-        console.error('[admin] не удалось сбросить пароль:', error);
-        setStatus(`Не удалось сбросить пароль: ${error.message}`, true);
+        console.error('[admin] не удалось отправить письмо:', error);
+        setStatus(`Не удалось отправить письмо: ${error.message}`, true);
     }
 }
 
@@ -242,7 +253,8 @@ async function removeUser(user) {
         await window.firestore.deleteDoc(
             window.firestore.doc(window.db, 'vacationData_v2', String(state.year), 'users', user.id)
         );
-        await window.firestore.deleteDoc(window.firestore.doc(window.db, 'access', user.id));
+        // Доступ привязан к аккаунту Firebase — удаляем по uid
+        await deleteAccessByEmployee(user.id);
 
         users = users.filter(item => item.id !== user.id);
         delete access[user.id];
