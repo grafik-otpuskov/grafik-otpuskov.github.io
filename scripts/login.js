@@ -921,6 +921,17 @@ async function pickSelf(candidate) {
     const errorNode = el('self-error');
     showError(errorNode, '');
 
+    // Привязаться можно только к своей карточке: имя должно совпадать с тем,
+    // что человек ввёл при получении доступа. Чужую карточку так не занять.
+    const wanted = normalizeName(pendingSignup ? pendingSignup.name : '');
+    const candidateName = normalizeName(candidate.name);
+    const matches = !!wanted && (candidateName === wanted || candidateName.includes(wanted) || wanted.includes(candidateName));
+
+    if (!matches) {
+        showError(errorNode, `«${candidate.name}» — это другая карточка. Найдите свою (введите свою фамилию) или нажмите «Меня нет в списке»`);
+        return;
+    }
+
     try {
         const result = await attachEmployeeToSelf(candidate.id);
         if (!result.ok) {
