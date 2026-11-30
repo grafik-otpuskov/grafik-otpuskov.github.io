@@ -143,9 +143,8 @@ function rowHtml(user) {
             <td class="admin-table__name">${escapeHtml(user.name || '—')}</td>
             <td>${escapeHtml(profile.personnelNumber || '—')}</td>
             <td>${escapeHtml(groupNames[user.groupId] || 'Без группы')}</td>
-            <td>${escapeHtml(profile.email || '—')}</td>
+            <td>${escapeHtml((accountOf(user.id) ? (((access[accountOf(user.id).uid] || {}).email) || '') : '') || profile.email || '—')}</td>
             <td><select class="year-select admin-table__role" id="role-${escapeHtml(user.id)}">${options}</select></td>
-            <td>${accountOf(user.id) ? escapeHtml(((access[accountOf(user.id).uid] || {}).email) || 'есть') : 'нет'}</td>
             <td class="admin-table__actions">
                 <button type="button" class="btn btn_small" id="reset-${escapeHtml(user.id)}">Письмо для пароля</button>
                 ${accountOf(user.id) ? `<button type="button" class="btn btn_small" id="unbind-${escapeHtml(user.id)}">Отвязать</button>` : ''}
@@ -175,11 +174,10 @@ function renderUsers() {
                     <th>Группа</th>
                     <th>Почта</th>
                     <th>Роль</th>
-                    <th>Аккаунт</th>
                     <th></th>
                 </tr>
             </thead>
-            <tbody>${rows.map(rowHtml).join('') || '<tr><td colspan="7">Никого не найдено</td></tr>'}</tbody>
+            <tbody>${rows.map(rowHtml).join('') || '<tr><td colspan="6">Никого не найдено</td></tr>'}</tbody>
         </table>
     `;
 
