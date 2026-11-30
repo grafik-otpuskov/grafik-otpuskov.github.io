@@ -664,7 +664,8 @@ el('email-submit').addEventListener('click', async () => {
             }
         }
 
-        if (!hasCard) {
+        // Администратора не заставляем выбирать себя: ему карточка не нужна
+        if (!hasCard && result.access.role !== ROLES.ADMIN) {
             logEvent({
                 action: 'auth.login',
                 message: `Вход без карточки: ${result.access.name || email}`,

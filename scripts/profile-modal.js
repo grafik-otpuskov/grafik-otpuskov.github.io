@@ -51,9 +51,11 @@ export async function openProfileModal(userId) {
 
     el('profile-norm').textContent = '';
 
-    // Глобальный администратор: в этом же окне показываем администрирование —
-    // отдельная страница и кнопка не нужны, профиль у этого входа всё равно пустой
-    if (!userId && isAdmin()) {
+    // Администратор открывает администрирование из своей карточки — и когда карточки
+    // нет (вход «Администратор»), и когда он привязан к сотруднику
+    const showAdminPanel = isAdmin() && (!userId || userId === getCurrentUserId());
+
+    if (showAdminPanel) {
         el('profile-popup-title').textContent = 'Администрирование';
         el('profile-popup-delete').hidden = true;
         el('profile-popup-save').style.display = 'none';
