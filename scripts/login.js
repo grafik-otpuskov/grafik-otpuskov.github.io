@@ -672,7 +672,12 @@ el('email-submit').addEventListener('click', async () => {
                 targetName: result.access.name || email
             });
 
-            pendingSignup = { name: result.access.name || '', employeeId: '', fromLogin: true };
+            pendingSignup = {
+                name: result.access.name || '',
+                employeeId: '',
+                fromLogin: true,
+                role: result.access.role || ROLES.USER
+            };
             await openSelfStep();
             return;
         }
@@ -1064,8 +1069,9 @@ el('self-create').addEventListener('click', createOwnCard);
 
 el('self-skip').addEventListener('click', () => {
     if (!pendingSignup) return;
-    logEvent({ action: 'auth.signup', message: `Зарегистрировался без привязки: ${pendingSignup.name}`, targetName: pendingSignup.name });
-    finishLogin('', pendingSignup.name, ROLES.USER, currentYear);
+    logEvent({ action: 'auth.signup', message: `Вошел без привязки: ${pendingSignup.name}`, targetName: pendingSignup.name });
+    // Роль берём из аккаунта (у администратора она своя) — «Пропустить» права не меняет
+    finishLogin('', pendingSignup.name, pendingSignup.role || ROLES.USER, currentYear);
 });
 
 // --- старт ---
