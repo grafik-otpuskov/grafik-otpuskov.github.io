@@ -250,13 +250,38 @@ export async function signIn(email, password) {
 // кода документ доступа создать нельзя — и данные остаются закрытыми.
 export async function registerSelf({ email, password, inviteCode, employeeId = '', name = '' }) {
     const invite = await hashInviteCode(inviteCode);
-    const { createUserWithEmailAndPassword } = window.firebaseAuth;
+    const { createUserWithEmailAndPassword, signInWithEmailAndPassword } = window.firebaseAuth;
+    const normalizedEmail = String(email || '').trim();
 
     let credential;
+    let createdNow = false;
+
     try {
-        credential = await createUserWithEmailAndPassword(window.auth, String(email || '').trim(), password);
+        credential = await createUserWithEmailAndPassword(window.auth, normalizedEmail, password);
+        createdNow = true;
     } catch (error) {
-        return { ok: false, reason: (error && error.code) || 'auth-error' };
+        const code = (error && error.code) || 'auth-error';
+        if (code !== 'auth/email-already-in-use') return { ok: false, reason: code };
+
+        // Почта уже занята. Частая причина — «хвост» прошлой неудачной попытки:
+        // аккаунт создался, а доступ не выдан (код приглашения не подошёл).
+        // Проверяем тем же паролем: если доступа нет — доводим регистрацию до конца.
+        try {
+            credential = await signInWithEmailAndPassword(window.auth, normalizedEmail, password);
+        } catch (signInError) {
+            return { ok: false, reason: 'auth/email-already-in-use' };
+        }
+
+        const existing = await readAccessByUid(credential.user.uid);
+        if (existing) {
+            saveAuthSession({
+                uid: credential.user.uid,
+                employeeId: existing.employeeId || '',
+                name: existing.name || name,
+                role: existing.role || ROLES.USER
+            });
+            return { ok: true, uid: credential.user.uid, employeeId: existing.employeeId || '', alreadyRegistered: true };
+        }
     }
 
     const uid = credential.user.uid;
@@ -269,17 +294,38 @@ export async function registerSelf({ email, password, inviteCode, employeeId = '
             role: ROLES.USER,
             name,
             employeeId: employeeIdFinal,
-            email: String(email || '').trim(),
+            email: normalizedEmail,
             invite,
             updatedAt: Date.now()
         });
     } catch (error) {
         console.error('[auth] не удалось создать доступ:', error);
+
+        // Аккаунт, созданный «впустую» (код приглашения не подошёл), убираем:
+        // иначе почта останется занятой и человек не сможет зарегистрироваться заново
+        if (createdNow) await removeFreshAccount();
+        else await signOutNow();
+
         return { ok: false, reason: 'access-write-failed', uid };
     }
 
     saveAuthSession({ uid, employeeId: employeeIdFinal, name, role: ROLES.USER });
     return { ok: true, uid, employeeId: employeeIdFinal };
+}
+
+// Убираем аккаунт, который создали только что: без доступа он бесполезен и
+// только мешал бы повторной регистрации с тем же адресом.
+async function removeFreshAccount() {
+    try {
+        const user = window.auth && window.auth.currentUser;
+        const { deleteUser } = window.firebaseAuth;
+
+        if (user && typeof deleteUser === 'function') await deleteUser(user);
+    } catch (error) {
+        console.warn('[auth] не удалось удалить созданный аккаунт:', error);
+    }
+
+    clearAuthSession();
 }
 
 export async function signOutNow() {

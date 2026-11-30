@@ -596,11 +596,11 @@ function describeAuthError(reason) {
         case 'auth/operation-not-allowed':
             return 'Вход по почте сейчас выключен — сообщите администратору';
         case 'no-access':
-            return 'Аккаунт есть, но доступ к графику не выдан. Обратитесь к администратору';
+            return 'Аккаунт есть, но доступ к графику не выдан. Если код приглашения не подошёл — заполните «Получить доступ» заново (тот же пароль и верный код) или обратитесь к администратору';
         case 'access-write-failed':
             return 'Код приглашения не подошёл';
         case 'auth/email-already-in-use':
-            return 'Такая почта уже зарегистрирована — войдите или сбросьте пароль письмом';
+            return 'Такая почта уже зарегистрирована. Если это ваша почта — войдите или сбросьте пароль письмом; если нет — обратитесь к администратору';
         case 'auth/weak-password':
             return 'Пароль должен быть не короче 6 символов';
         default:
@@ -918,11 +918,15 @@ async function openSelfStep() {
         await new Promise(resolve => setTimeout(resolve, 700));
     }
 
-    // Карточки, уже привязанные к чьему-то аккаунту, не предлагаем
+    // Карточки, занятые чужим аккаунтом, не предлагаем
     try {
         const records = await listAccessRecords();
         const taken = new Set(Object.keys(records).map(uid => (records[uid] || {}).employeeId).filter(Boolean));
-        selfCandidates = selfCandidates.filter(item => !taken.has(item.id));
+        const myUid = (window.auth && window.auth.currentUser && window.auth.currentUser.uid) || '';
+
+        selfCandidates = selfCandidates.filter(item =>
+            !taken.has(item.id) && (!item.claimedBy || item.claimedBy === myUid)
+        );
     } catch (error) {
         console.warn('[login] не удалось проверить занятые карточки:', error);
     }
@@ -1002,8 +1006,8 @@ async function pickSelf(candidate) {
                     { merge: true }
                 );
             } catch (claimError) {
-                console.error('[login] карточка занята:', claimError);
-                showError(errorNode, 'Эта карточка уже привязана к другому аккаунту. Обратитесь к администратору.');
+                console.error('[login] не удалось занять карточку:', claimError);
+                showError(errorNode, 'Не удалось закрепить карточку. Похоже, доступ ещё не выдан — получите доступ заново или обратитесь к администратору.');
                 return;
             }
         }
