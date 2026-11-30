@@ -274,6 +274,16 @@ export async function registerSelf({ email, password, inviteCode, employeeId = '
 
         const existing = await readAccessByUid(credential.user.uid);
         if (existing) {
+            // Доступ уже есть — форма работает как вход. Но код приглашения всё
+            // равно проверяем: иначе кажется, что старый код продолжает работать
+            let expected = '';
+            try { expected = await getInviteHash(); } catch (error) { /* прочитать не удалось */ }
+
+            if (expected && invite !== expected) {
+                await signOutNow();
+                return { ok: false, reason: 'access-write-failed' };
+            }
+
             saveAuthSession({
                 uid: credential.user.uid,
                 employeeId: existing.employeeId || '',

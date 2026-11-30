@@ -8,7 +8,7 @@
 import { state, stateEvents } from './state.js';
 import {
     ROLES, ROLE_LABELS, listAccessRecords, setEmployeeRole, sendResetForEmployee,
-    deleteAccessByEmployee, detachEmployeeFromAccount, setInviteCode
+    deleteAccessByEmployee, detachEmployeeFromAccount, setInviteCode, getInviteHash
 } from './auth.js';
 import { showNoticeLong } from './notice.js';
 
@@ -574,7 +574,12 @@ async function saveInviteCode() {
     }
 
     try {
-        await setInviteCode(value);
+        const saved = await setInviteCode(value);
+        // Читаем обратно: так сразу видно, если код не записался
+        const actual = await getInviteHash();
+
+        if (actual !== saved) throw new Error('код не сохранился в базе');
+
         input.value = '';
         setStatus('Код приглашения обновлён');
         showNoticeLong('Код приглашения обновлён');
