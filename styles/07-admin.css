@@ -29,20 +29,14 @@
 }
 
 .admin-panel__search {
-    max-width: 420px;
-}
-
-.admin-panel__filters {
     display: flex;
-    flex-wrap: wrap;
     align-items: center;
     gap: 8px;
 }
 
-.admin-panel__filters .year-select {
-    min-width: 150px;
-    font-size: 13px;
-    padding: 6px 30px 6px 12px;
+.admin-panel__search .profile-form__input {
+    flex: 1 1 320px;
+    max-width: 420px;
 }
 
 .admin-panel__table {
@@ -84,14 +78,33 @@
     min-width: 180px;
 }
 
-/* Заголовки столбцов сортируют по клику */
-.admin-table__sortable {
+/* Заголовок сортирует по клику, стрелка справа открывает фильтр столбца */
+.admin-table__label {
     cursor: pointer;
     user-select: none;
 }
 
-.admin-table__sortable:hover {
+.admin-table__label:hover {
     color: var(--text-primary);
+}
+
+.admin-table__filter {
+    margin-left: 4px;
+    padding: 0 2px;
+    background: transparent;
+    border: 0;
+    color: var(--text-muted);
+    font-size: 10px;
+    line-height: 1;
+    cursor: pointer;
+}
+
+.admin-table__filter:hover {
+    color: var(--text-primary);
+}
+
+.admin-table__filter_active {
+    color: var(--accent-green);
 }
 
 .admin-table__role {
@@ -140,6 +153,84 @@
 .admin-panel__status {
     font-size: 12px;
     color: var(--text-secondary);
+}
+
+/* --- Выпадающий фильтр столбца (как автофильтр в Excel) --- */
+
+.column-menu {
+    position: fixed;
+    z-index: 5000;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 220px;
+    max-width: 320px;
+    padding: 8px;
+    background: var(--bg-card);
+    border: 1px solid var(--border-color);
+    border-radius: 10px;
+    box-shadow: var(--shadow-hover);
+}
+
+.column-menu__sort,
+.column-menu__reset {
+    padding: 6px 10px;
+    background: transparent;
+    border: 0;
+    border-radius: 6px;
+    color: var(--text-primary);
+    font-family: inherit;
+    font-size: 13px;
+    text-align: left;
+    cursor: pointer;
+}
+
+.column-menu__sort:hover,
+.column-menu__reset:hover:not(:disabled) {
+    background: var(--bg-hover);
+}
+
+.column-menu__reset {
+    color: var(--text-secondary);
+}
+
+.column-menu__reset:disabled {
+    opacity: 0.5;
+    cursor: default;
+}
+
+.column-menu__divider {
+    height: 1px;
+    margin: 4px 0;
+    background: var(--border-color);
+}
+
+.column-menu__list {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    max-height: 220px;
+    overflow: auto;
+}
+
+.column-menu__item {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 4px 10px;
+    border-radius: 6px;
+    font-size: 13px;
+    color: var(--text-primary);
+    cursor: pointer;
+}
+
+.column-menu__item:hover {
+    background: var(--bg-hover);
+}
+
+.column-menu__item input {
+    margin: 0;
+    accent-color: var(--accent-green);
 }
 
 /* --- Смена почты для входа (компактная строка) --- */

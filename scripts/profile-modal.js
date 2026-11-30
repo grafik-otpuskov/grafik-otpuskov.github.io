@@ -7,7 +7,7 @@ import { createProfileForm } from './profile-form.js';
 import { canEditUser, getCurrentUserId, clearSession, isAdmin, isKnownAdmin, changeLoginEmail } from './auth.js';
 import { logEvent } from './log.js';
 import { showNoticeLong } from './notice.js';
-import { renderAdminPanel } from './admin-panel.js';
+import { renderAdminPanel, closeColumnMenu } from './admin-panel.js';
 import { renderAccountRow, clearAccountBox, getLoginEmail, describeEmailError } from './account-box.js';
 
 const el = (id) => document.getElementById(id);
@@ -121,6 +121,7 @@ export async function openProfileModal(userId) {
 
 export function closeProfileModal() {
     el('profile-popup').classList.remove('popup_opened');
+    closeColumnMenu();
     resetEmailConfirm();
     if (profileForm) {
         profileForm.destroy();

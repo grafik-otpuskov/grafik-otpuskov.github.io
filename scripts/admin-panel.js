@@ -47,17 +47,25 @@ const roleOf = (employeeId) => {
     return ROLE_OPTIONS.includes(role) ? role : ROLES.USER;
 };
 
-const hasPassword = (employeeId) => !!accountOf(employeeId);
-
-// --- фильтры и сортировка таблицы ---
+// --- фильтры и сортировка: как автофильтр в Excel, прямо в заголовках ---
 
 const collator = new Intl.Collator('ru', { numeric: true, sensitivity: 'base' });
 
-let sortKey = 'name';   // name | personnelNumber | group | email | role
+const COLUMNS = [
+    { key: 'name', label: 'Сотрудник' },
+    { key: 'personnelNumber', label: 'Табельный' },
+    { key: 'group', label: 'Группа' },
+    { key: 'email', label: 'Почта' },
+    { key: 'role', label: 'Роль' }
+];
+
+let sortKey = 'name';   // ключ столбца
 let sortDir = 1;        // 1 — по возрастанию, -1 — по убыванию
-let roleFilter = '';
-let groupFilter = '';
-let accessFilter = '';  // '' | yes | no
+
+// ключ столбца → Set выбранных значений; пусто — фильтра нет
+const columnFilters = {};
+
+const hasActiveFilters = () => COLUMNS.some(col => columnFilters[col.key]);
 
 // Группа для фильтра: «Без группы» — один общий ключ
 const groupKeyOf = (user) => {
@@ -65,33 +73,46 @@ const groupKeyOf = (user) => {
     return (id && id !== 'ungrouped' && groupNames[id]) ? id : '__none__';
 };
 
-function matchesFilters(user) {
-    if (roleFilter && roleOf(user.id) !== roleFilter) return false;
-    if (groupFilter && groupKeyOf(user) !== groupFilter) return false;
-
-    if (accessFilter) {
-        const gotAccess = hasPassword(user.id);
-        if (accessFilter === 'yes' && !gotAccess) return false;
-        if (accessFilter === 'no' && gotAccess) return false;
-    }
-
-    return true;
-}
-
-function sortValue(user, key) {
+// Значение столбца для сортировки и фильтра ('' — пусто)
+function rawValueOf(user, key) {
     const profile = user.profile || {};
 
     switch (key) {
         case 'personnelNumber': return profile.personnelNumber || '';
-        case 'group': return groupNames[user.groupId] || '';
+        case 'group': return groupKeyOf(user) === '__none__' ? '' : (groupNames[user.groupId] || '');
         case 'email': return emailOf(user);
         case 'role': return ROLE_LABELS[roleOf(user.id)] || '';
         default: return user.name || '';
     }
 }
 
+// Как значение подписано в списке фильтра
+const labelOf = (value, key) => value || (key === 'group' ? 'Без группы' : '—');
+
+// Уникальные значения столбца для списка фильтра
+function columnOptions(key) {
+    const found = new Map();
+
+    users.forEach(user => {
+        const value = rawValueOf(user, key);
+        if (!found.has(value)) found.set(value, labelOf(value, key));
+    });
+
+    return [...found.entries()]
+        .map(([value, label]) => ({ value, label }))
+        .sort((a, b) => collator.compare(a.label, b.label));
+}
+
+function matchesColumnFilters(user) {
+    return COLUMNS.every(col => {
+        const selected = columnFilters[col.key];
+        if (!selected) return true;
+        return selected.has(rawValueOf(user, col.key));
+    });
+}
+
 function compareUsers(a, b) {
-    const cmp = collator.compare(sortValue(a, sortKey), sortValue(b, sortKey));
+    const cmp = collator.compare(rawValueOf(a, sortKey), rawValueOf(b, sortKey));
     if (cmp !== 0) return cmp * sortDir;
     return collator.compare(a.name || '', b.name || '');
 }
@@ -242,21 +263,21 @@ function renderUsers() {
 
     const rows = users
         .filter(user => matchesQuery(user, query))
-        .filter(matchesFilters)
+        .filter(matchesColumnFilters)
         .sort(compareUsers);
 
-    const head = (key, label) =>
-        `<th class="admin-table__sortable" data-sort="${key}" title="Сортировать по столбцу">${label}${sortMark(key)}</th>`;
+    const head = (col) => `
+        <th>
+            <span class="admin-table__label" data-sort="${col.key}" title="Сортировать">${col.label}${sortMark(col.key)}</span>
+            <button type="button" class="admin-table__filter${columnFilters[col.key] ? ' admin-table__filter_active' : ''}"
+                data-filter="${col.key}" title="Фильтр по столбцу" aria-label="Фильтр">▾</button>
+        </th>`;
 
     listNode.innerHTML = `
         <table class="admin-table">
             <thead>
                 <tr>
-                    ${head('name', 'Сотрудник')}
-                    ${head('personnelNumber', 'Табельный')}
-                    ${head('group', 'Группа')}
-                    ${head('email', 'Почта')}
-                    ${head('role', 'Роль')}
+                    ${COLUMNS.map(head).join('')}
                     <th></th>
                 </tr>
             </thead>
@@ -264,12 +285,23 @@ function renderUsers() {
         </table>
     `;
 
-    listNode.querySelectorAll('th[data-sort]').forEach(th => {
-        th.addEventListener('click', () => {
-            const key = th.dataset.sort;
+    listNode.querySelectorAll('.admin-table__label').forEach(node => {
+        node.addEventListener('click', () => {
+            const key = node.dataset.sort;
             if (sortKey === key) sortDir = -sortDir;
             else { sortKey = key; sortDir = 1; }
             renderUsers();
+        });
+    });
+
+    listNode.querySelectorAll('.admin-table__filter').forEach(node => {
+        node.addEventListener('click', (event) => {
+            event.stopPropagation();
+
+            const key = node.dataset.filter;
+            // повторный клик по той же стрелке закрывает меню
+            if (menuNode && menuAnchor && menuAnchor.dataset.filter === key) closeColumnMenu();
+            else openColumnMenu(key, node);
         });
     });
 
@@ -293,60 +325,135 @@ function renderUsers() {
     setStatus(`Сотрудников: ${users.length}`
         + (narrowed ? ` · показано: ${rows.length}` : '')
         + ` · администраторов: ${admins}`);
+
+    const filtersResetButton = document.getElementById('admin-filters-reset');
+    if (filtersResetButton) filtersResetButton.hidden = !(hasActiveFilters() || !!query);
 }
 
-// --- фильтры над таблицей ---
+// --- выпадающий фильтр в заголовке столбца (как в Excel) ---
 
-function syncFilterControls() {
-    const roleNode = document.getElementById('admin-role-filter');
-    if (roleNode) roleNode.value = roleFilter;
+let menuNode = null;
+let menuAnchor = null;
 
-    const groupNode = document.getElementById('admin-group-filter');
-    if (groupNode) groupNode.value = groupFilter;
-
-    const accessNode = document.getElementById('admin-access-filter');
-    if (accessNode) accessNode.value = accessFilter;
+export function closeColumnMenu() {
+    if (menuNode) menuNode.remove();
+    menuNode = null;
+    menuAnchor = null;
 }
 
-// Списки ролей и групп строим по данным — вызывается после загрузки сотрудников
-function fillFilters() {
-    const roleNode = document.getElementById('admin-role-filter');
-    if (roleNode) {
-        roleNode.innerHTML = [
-            '<option value="">Все роли</option>',
-            `<option value="${ROLES.ADMIN}">${ROLE_LABELS[ROLES.ADMIN]}</option>`,
-            `<option value="${ROLES.USER}">${ROLE_LABELS[ROLES.USER]}</option>`
-        ].join('');
+function positionColumnMenu(panel, anchor) {
+    const rect = anchor.getBoundingClientRect();
+    const margin = 8;
+
+    const left = Math.min(
+        Math.max(margin, rect.left),
+        Math.max(margin, window.innerWidth - panel.offsetWidth - margin)
+    );
+
+    let top = rect.bottom + 4;
+    if (top + panel.offsetHeight > window.innerHeight - margin) {
+        top = Math.max(margin, rect.top - panel.offsetHeight - 4);
     }
 
-    const groupNode = document.getElementById('admin-group-filter');
-    if (groupNode) {
-        const options = Object.keys(groupNames)
-            .filter(id => id !== 'ungrouped')
-            .sort((a, b) => collator.compare(groupNames[a] || '', groupNames[b] || ''))
-            .map(id => `<option value="${escapeHtml(id)}">${escapeHtml(groupNames[id] || 'Без имени')}</option>`);
-
-        groupNode.innerHTML = [
-            '<option value="">Все группы</option>',
-            ...options,
-            '<option value="__none__">Без группы</option>'
-        ].join('');
-    }
-
-    syncFilterControls();
+    panel.style.left = `${left}px`;
+    panel.style.top = `${top}px`;
 }
 
 function resetFilters() {
-    roleFilter = '';
-    groupFilter = '';
-    accessFilter = '';
+    COLUMNS.forEach(col => { delete columnFilters[col.key]; });
 
     const searchNode = document.getElementById('admin-search');
     if (searchNode) searchNode.value = '';
 
-    syncFilterControls();
+    closeColumnMenu();
     renderUsers();
 }
+
+function openColumnMenu(key, anchor) {
+    if (!COLUMNS.some(col => col.key === key)) return;
+
+    closeColumnMenu();
+
+    const options = columnOptions(key);
+    const selected = columnFilters[key] || null;
+
+    menuNode = document.createElement('div');
+    menuNode.className = 'column-menu';
+    menuNode.innerHTML = `
+        <button type="button" class="column-menu__sort" data-sort="asc">↑ По возрастанию</button>
+        <button type="button" class="column-menu__sort" data-sort="desc">↓ По убыванию</button>
+        <div class="column-menu__divider"></div>
+        <label class="column-menu__item">
+            <input type="checkbox" data-all ${selected ? '' : 'checked'} />
+            <span>Выбрать все</span>
+        </label>
+        <div class="column-menu__list">
+            ${options.map(option => `
+                <label class="column-menu__item">
+                    <input type="checkbox" data-value="${escapeHtml(option.value)}" ${(!selected || selected.has(option.value)) ? 'checked' : ''} />
+                    <span>${escapeHtml(option.label)}</span>
+                </label>
+            `).join('')}
+        </div>
+        <div class="column-menu__divider"></div>
+        <button type="button" class="column-menu__reset" ${selected ? '' : 'disabled'}>Сбросить фильтр</button>
+    `;
+
+    document.body.appendChild(menuNode);
+    menuAnchor = anchor;
+    positionColumnMenu(menuNode, anchor);
+
+    const panel = menuNode;
+    const allBox = panel.querySelector('input[data-all]');
+    const valueBoxes = [...panel.querySelectorAll('input[data-value]')];
+
+    const applySelection = () => {
+        const values = valueBoxes.filter(box => box.checked).map(box => box.dataset.value);
+
+        if (values.length === valueBoxes.length) delete columnFilters[key];
+        else columnFilters[key] = new Set(values);
+
+        allBox.checked = !columnFilters[key];
+        renderUsers();
+    };
+
+    allBox.addEventListener('change', () => {
+        valueBoxes.forEach(box => { box.checked = allBox.checked; });
+        applySelection();
+    });
+
+    valueBoxes.forEach(box => box.addEventListener('change', applySelection));
+
+    panel.querySelectorAll('.column-menu__sort').forEach(button => {
+        button.addEventListener('click', () => {
+            sortKey = key;
+            sortDir = button.dataset.sort === 'desc' ? -1 : 1;
+            closeColumnMenu();
+            renderUsers();
+        });
+    });
+
+    panel.querySelector('.column-menu__reset').addEventListener('click', () => {
+        delete columnFilters[key];
+        closeColumnMenu();
+        renderUsers();
+    });
+
+    panel.addEventListener('mousedown', (event) => event.stopPropagation());
+}
+
+// Клик мимо меню и Esc закрывают выпадающий фильтр
+document.addEventListener('mousedown', (event) => {
+    if (!menuNode) return;
+    if (menuNode.contains(event.target)) return;
+    // клики по стрелкам столбцов обрабатывает сам заголовок
+    if (event.target.closest && event.target.closest('.admin-table__filter')) return;
+    closeColumnMenu();
+});
+
+document.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape') closeColumnMenu();
+});
 
 // --- действия ---
 
@@ -522,17 +629,7 @@ function buildPanelHtml() {
                 <div class="admin-panel__search">
                     <input type="text" class="profile-form__input" id="admin-search"
                         placeholder="Поиск: ФИО, табельный, группа, почта" autocomplete="off" />
-                </div>
-
-                <div class="admin-panel__filters">
-                    <select class="year-select" id="admin-role-filter" title="Фильтр по роли"></select>
-                    <select class="year-select" id="admin-group-filter" title="Фильтр по группе"></select>
-                    <select class="year-select" id="admin-access-filter" title="Фильтр по доступу">
-                        <option value="">Любой доступ</option>
-                        <option value="yes">Есть доступ</option>
-                        <option value="no">Нет доступа</option>
-                    </select>
-                    <button type="button" class="btn btn_small" id="admin-filters-reset">Сбросить</button>
+                    <button type="button" class="btn btn_small" id="admin-filters-reset" hidden>Сбросить фильтры</button>
                 </div>
 
                 <div class="admin-panel__table" id="admin-users"></div>
@@ -564,29 +661,12 @@ function buildPanelHtml() {
 }
 
 export async function renderAdminPanel(container) {
+    closeColumnMenu();
     container.innerHTML = buildPanelHtml();
     statusNode = document.getElementById('admin-status');
 
     const searchNode = document.getElementById('admin-search');
     if (searchNode) searchNode.addEventListener('input', renderUsers);
-
-    const roleFilterNode = document.getElementById('admin-role-filter');
-    if (roleFilterNode) roleFilterNode.addEventListener('change', () => {
-        roleFilter = roleFilterNode.value;
-        renderUsers();
-    });
-
-    const groupFilterNode = document.getElementById('admin-group-filter');
-    if (groupFilterNode) groupFilterNode.addEventListener('change', () => {
-        groupFilter = groupFilterNode.value;
-        renderUsers();
-    });
-
-    const accessFilterNode = document.getElementById('admin-access-filter');
-    if (accessFilterNode) accessFilterNode.addEventListener('change', () => {
-        accessFilter = accessFilterNode.value;
-        renderUsers();
-    });
 
     const resetFiltersButton = document.getElementById('admin-filters-reset');
     if (resetFiltersButton) resetFiltersButton.addEventListener('click', resetFilters);
@@ -601,7 +681,6 @@ export async function renderAdminPanel(container) {
 
     try {
         await loadData();
-        fillFilters();
         renderUsers();
         await refreshAdminPasswordHint();
     } catch (error) {
