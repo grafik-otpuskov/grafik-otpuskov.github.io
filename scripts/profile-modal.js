@@ -21,6 +21,7 @@ let profileForm = null;
 let currentUser = null;
 let editable = false;
 let pendingEmail = '';   // почта входа, которую подтверждает пользователь
+let newCardDraft = null; // черновик новой карточки: в базу попадает только после «Сохранить»
 
 export function initProfileModal() {
     const popup = el('profile-popup');
@@ -35,18 +36,20 @@ export function initProfileModal() {
     });
 }
 
-export async function openProfileModal(userId) {
+export async function openProfileModal(userId, options = {}) {
     const popup = el('profile-popup');
     const user = userId ? state.users.find(item => item.id === userId) : null;
 
-    currentUser = user || null;
-    editable = !!user && canEditUser(user.id);
+    // Новая карточка ещё не сохранена: живёт только внутри этого окна
+    newCardDraft = options.isNew ? (options.draft || null) : null;
+    currentUser = user || newCardDraft || null;
+    editable = !!currentUser && canEditUser(currentUser.id);
 
     el('profile-popup-save').style.display = editable ? 'inline-flex' : 'none';
 
     // удалять может админ (любой профиль) или сам сотрудник (свой профиль)
-    const isOwnProfile = !!user && user.id === getCurrentUserId();
-    const canDelete = !!user && (isAdmin() || (editable && isOwnProfile));
+    const isOwnProfile = !!currentUser && currentUser.id === getCurrentUserId();
+    const canDelete = !newCardDraft && !!currentUser && (isAdmin() || (editable && isOwnProfile));
     const deleteButton = el('profile-popup-delete');
 
     deleteButton.hidden = !canDelete;
@@ -74,7 +77,7 @@ export async function openProfileModal(userId) {
 
     el('profile-popup-content').classList.remove('popup__content_admin');
 
-    if (!user) {
+    if (!currentUser) {
         el('profile-popup-title').textContent = 'Профиль';
         el('profile-popup-content').innerHTML = `<div class="profile-view__row">${
             userId ? 'Сотрудник не найден' : 'Вы вошли как администратор. Чтобы заполнить профиль, выберите себя при входе.'
@@ -85,14 +88,17 @@ export async function openProfileModal(userId) {
 
     await loadDictionaries();
 
-    el('profile-popup-title').textContent = isOwnProfile
-        ? 'Мой профиль'
-        : (user.name ? `${user.name}${isKnownAdmin(user.id) ? ' — администратор' : ''}` : 'Профиль сотрудника');
-    const adminBadge = (user && isKnownAdmin(user.id)) ? buildAdminBadge() : null;
+    el('profile-popup-title').textContent = newCardDraft
+        ? 'Новый сотрудник'
+        : (isOwnProfile
+            ? 'Мой профиль'
+            : (currentUser.name ? `${currentUser.name}${isKnownAdmin(currentUser.id) ? ' — администратор' : ''}` : 'Профиль сотрудника'));
+
+    const adminBadge = (!newCardDraft && isKnownAdmin(currentUser.id)) ? buildAdminBadge() : null;
 
     const content = editable
-        ? createFormElement(user)
-        : buildReadOnly(getProfile(user), !isAdmin() && !isOwnProfile);
+        ? createFormElement(currentUser)
+        : buildReadOnly(getProfile(currentUser), !isAdmin() && !isOwnProfile);
 
     el('profile-popup-content').replaceChildren(...(adminBadge ? [adminBadge, content] : [content]));
     updateNormSummary();
@@ -106,7 +112,7 @@ export async function openProfileModal(userId) {
     // Чтобы переименовать было быстро: сразу ставим курсор в «Фамилия»,
     // когда правим чужой профиль или ФИО ещё не заполнено
     if (editable) {
-        const current = getProfile(user);
+        const current = getProfile(currentUser);
         const incomplete = !current.lastName || !current.firstName;
 
         if (!isOwnProfile || incomplete) {
@@ -123,6 +129,7 @@ export function closeProfileModal() {
     el('profile-popup').classList.remove('popup_opened');
     closeColumnMenu();
     resetEmailConfirm();
+    newCardDraft = null;
     if (profileForm) {
         profileForm.destroy();
         profileForm = null;
@@ -321,15 +328,26 @@ async function saveProfile() {
 
         // Имя сотрудника всегда «Фамилия Имя Отчество» — как в шаблоне Excel
         const fullName = composeFullName(profile) || currentUser.name;
-        await window.firestore.setDoc(ref, { profile, name: fullName }, { merge: true });
+
+        // Новую карточку пишем целиком (цвет, порядок, список отпусков): в базе
+        // её ещё нет, и «Сохранить» — это и есть её создание
+        const isCreating = !!newCardDraft;
+        let cardData = { profile, name: fullName };
+
+        if (isCreating) {
+            const { id: draftId, ...rest } = newCardDraft;
+            cardData = { ...rest, profile, name: fullName };
+        }
+
+        await window.firestore.setDoc(ref, cardData, { merge: true });
 
         currentUser.profile = profile;
         currentUser.name = fullName;
 
         // Записываем в журнал ДО закрытия окна: closeProfileModal обнуляет currentUser
         logEvent({
-            action: 'user.profile',
-            message: `Обновил профиль «${fullName}»`,
+            action: isCreating ? 'user.add' : 'user.profile',
+            message: isCreating ? `Добавил сотрудника «${fullName}»` : `Обновил профиль «${fullName}»`,
             targetId: currentUser.id,
             targetName: fullName,
             details: {

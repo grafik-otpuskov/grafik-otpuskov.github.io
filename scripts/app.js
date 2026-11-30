@@ -523,7 +523,9 @@ document.getElementById('btn-add-user').addEventListener('click', async () => {
     const colRef = window.firestore.collection(window.db, "vacationData_v2", String(state.year), "users");
     const newDocRef = window.firestore.doc(colRef);
 
-    const newUser = {
+    // В базу карточку НЕ пишем: она создастся только при «Сохранить» в профиле.
+    // Иначе «Закрыть» оставляло бы в графике пустых «Новых сотрудников».
+    const draft = {
         id: newDocRef.id,
         name: buildNewUserName(),
         // Пустые поля ФИО: заполняются сразу в открывшемся профиле
@@ -547,19 +549,8 @@ document.getElementById('btn-add-user').addEventListener('click', async () => {
         }
     }
 
-    state.users = [...state.users, newUser];
-    requestRender();
-    window.firestore.setDoc(newDocRef, newUser).catch(console.error);
-
-    logEvent({
-        action: 'user.add',
-        message: `Добавил сотрудника «${newUser.name}»`,
-        targetId: newUser.id,
-        targetName: newUser.name
-    });
-
     // Сразу открываем профиль: без ФИО сотрудник в графике бесполезен
-    openProfileModal(newUser.id);
+    openProfileModal(draft.id, { isNew: true, draft });
 });
 
 document.getElementById('btn-logout').addEventListener('click', async () => {
