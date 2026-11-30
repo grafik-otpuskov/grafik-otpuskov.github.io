@@ -7,6 +7,7 @@ import { createProfileForm } from './profile-form.js';
 import { canEditUser, getCurrentUserId, clearSession, isAdmin, isKnownAdmin } from './auth.js';
 import { logEvent } from './log.js';
 import { renderAdminPanel } from './admin-panel.js';
+import { renderAccountBox, clearAccountBox } from './account-box.js';
 
 const el = (id) => document.getElementById(id);
 const escapeHtml = (value) => String(value ?? '')
@@ -55,6 +56,9 @@ export async function openProfileModal(userId) {
     // нет (вход «Администратор»), и когда он привязан к сотруднику
     const showAdminPanel = isAdmin() && (!userId || userId === getCurrentUserId());
 
+    // Блок «Почта для входа» показываем только там, где он уместен
+    clearAccountBox(el('profile-account'));
+
     if (showAdminPanel) {
         el('profile-popup-title').textContent = 'Администрирование';
         el('profile-popup-delete').hidden = true;
@@ -63,6 +67,7 @@ export async function openProfileModal(userId) {
         popup.classList.add('popup_opened');
 
         await renderAdminPanel(el('profile-popup-content'));
+        renderAccountBox(el('profile-account'));
         return;
     }
 
@@ -90,6 +95,10 @@ export async function openProfileModal(userId) {
 
     el('profile-popup-content').replaceChildren(...(adminBadge ? [adminBadge, content] : [content]));
     updateNormSummary();
+
+    // В своём профиле можно сменить почту для входа
+    if (isOwnProfile) renderAccountBox(el('profile-account'));
+
     popup.classList.add('popup_opened');
 
     // Чтобы переименовать было быстро: сразу ставим курсор в «Фамилия»,
@@ -110,6 +119,7 @@ export async function openProfileModal(userId) {
 
 export function closeProfileModal() {
     el('profile-popup').classList.remove('popup_opened');
+    clearAccountBox(el('profile-account'));
     if (profileForm) {
         profileForm.destroy();
         profileForm = null;

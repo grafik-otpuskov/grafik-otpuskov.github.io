@@ -330,6 +330,44 @@ export async function requestPasswordReset(email) {
     await window.firebaseAuth.sendPasswordResetEmail(window.auth, String(email || '').trim());
 }
 
+// Смена почты для входа. Firebase требует свежую сессию, поэтому сначала
+// подтверждаем текущий пароль (reauthenticate), и только потом меняем адрес.
+// Новую почту пишем и в документ доступа: оттуда её берут «Письмо для пароля»
+// и колонка «Почта» в админке, иначе они останутся на старом адресе.
+export async function changeLoginEmail(newEmail, currentPassword) {
+    const user = window.auth && window.auth.currentUser;
+    if (!user) return { ok: false, reason: 'no-user' };
+
+    const email = String(newEmail || '').trim();
+    if (!email) return { ok: false, reason: 'auth/invalid-email' };
+
+    const { EmailAuthProvider, reauthenticateWithCredential, updateEmail } = window.firebaseAuth;
+
+    try {
+        const credential = EmailAuthProvider.credential(user.email, currentPassword);
+        await reauthenticateWithCredential(user, credential);
+    } catch (error) {
+        return { ok: false, reason: (error && error.code) || 'auth-error' };
+    }
+
+    try {
+        await updateEmail(user, email);
+    } catch (error) {
+        return { ok: false, reason: (error && error.code) || 'auth-error' };
+    }
+
+    const uid = getCurrentUid();
+    if (uid) {
+        try {
+            await window.firestore.setDoc(docRef(ACCESS_COLLECTION, uid), { email, updatedAt: Date.now() }, { merge: true });
+        } catch (error) {
+            console.warn('[auth] не удалось обновить почту в документе доступа:', error);
+        }
+    }
+
+    return { ok: true, email };
+}
+
 // --- код приглашения (общий пароль команды) ---
 
 export async function getInviteHash() {

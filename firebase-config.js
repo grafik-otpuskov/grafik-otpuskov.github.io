@@ -24,7 +24,10 @@ import {
     signOut as firebaseSignOut,
     onAuthStateChanged,
     sendPasswordResetEmail,
-    updatePassword
+    updatePassword,
+    EmailAuthProvider,
+    reauthenticateWithCredential,
+    updateEmail
 } from "https://www.gstatic.com/firebasejs/12.7.0/firebase-auth.js";
 
 const firebaseConfig = {
@@ -55,7 +58,10 @@ window.firebaseAuth = {
     signOut: firebaseSignOut,
     onAuthStateChanged,
     sendPasswordResetEmail,
-    updatePassword
+    updatePassword,
+    EmailAuthProvider,
+    reauthenticateWithCredential,
+    updateEmail
 };
 window.firestore = {
     collection,
@@ -101,5 +107,6 @@ export {
     db, collection, doc, setDoc, getDoc, getDocs, deleteDoc, onSnapshot,
     query, orderBy, limit, startAfter, where, getCountFromServer,
     auth, getAuth, signInWithEmailAndPassword, createUserWithEmailAndPassword,
-    firebaseSignOut, onAuthStateChanged, sendPasswordResetEmail, updatePassword
+    firebaseSignOut, onAuthStateChanged, sendPasswordResetEmail, updatePassword,
+    EmailAuthProvider, reauthenticateWithCredential, updateEmail
 };
