@@ -1,0 +1,340 @@
+<!DOCTYPE html>
+<html lang="ru">
+
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+    <!-- Внутренний инструмент: не показываем в поиске -->
+    <meta name="robots" content="noindex, nofollow" />
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="./vendor/normalize.css" />
+    <link rel="stylesheet" href="./style.css" />
+    <title>График отпусков</title>
+</head>
+
+<body class="page">
+    <script>
+        if (!sessionStorage.getItem('vacationAuth')) {
+            window.location.replace('login.html');
+        }
+    </script>
+
+    <div class="container">
+        <header class="header">
+            <div class="header__brand">
+                <div class="header__logo">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 256 256">
+                        <rect width="256" height="256" fill="none" />
+                        <rect x="32" y="48" width="192" height="160" rx="8" opacity="0.2" fill="#ffffff" />
+                        <rect x="32" y="48" width="192" height="160" rx="8" fill="none" stroke="#ffffff"
+                            stroke-linecap="round" stroke-linejoin="round" stroke-width="16" />
+                        <line x1="176" y1="24" x2="176" y2="56" fill="none" stroke="#ffffff" stroke-linecap="round"
+                            stroke-linejoin="round" stroke-width="16" />
+                        <line x1="80" y1="24" x2="80" y2="56" fill="none" stroke="#ffffff" stroke-linecap="round"
+                            stroke-linejoin="round" stroke-width="16" />
+                        <line x1="32" y1="88" x2="224" y2="88" fill="none" stroke="#ffffff" stroke-linecap="round"
+                            stroke-linejoin="round" stroke-width="16" />
+                        <path d="M176,136a24,24,0,1,1-24-24A24,24,0,0,1,176,136Z" opacity="0.2" fill="#ffffff" />
+                        <path d="M128,136a24,24,0,1,1-24-24A24,24,0,0,1,128,136Z" opacity="0.2" fill="#ffffff" />
+                        <path d="M80,184a24,24,0,1,1-24-24A24,24,0,0,1,80,184Z" opacity="0.2" fill="#ffffff" />
+                    </svg>
+                </div>
+                <div class="header__titles">
+                    <h1 class="header__title" id="header-title">График отпусков</h1>
+                    <span class="header__badge" id="header-year"></span>
+                </div>
+            </div>
+
+            <div class="header__actions">
+                <button type="button" class="user-chip" id="btn-profile" title="Профиль сотрудника">
+                    <span class="user-chip__avatar" id="user-chip-avatar"></span>
+                    <span class="user-chip__text">
+                        <span class="user-chip__name" id="user-chip-name"></span>
+                        <span class="user-chip__sub" id="user-chip-sub"></span>
+                    </span>
+                </button>
+                <button type="button" class="btn_icon btn_journal admin-only" id="btn-journal" title="Журнал действий">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                        stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
+                        <polyline points="14 2 14 8 20 8"></polyline>
+                        <line x1="8" y1="13" x2="16" y2="13"></line>
+                        <line x1="8" y1="17" x2="13" y2="17"></line>
+                    </svg>
+                </button>
+                <select id="view-month" class="year-select year-select_view"
+                    title="Показать отпуска за месяц"></select>
+                <select id="year-select" class="year-select"></select>
+                <button type="button" class="btn btn_logout" id="btn-logout">Выйти</button>
+            </div>
+        </header>
+
+        <main class="content">
+            <section class="content-side">
+                <div class="side-header">
+                    <h2 class="side-title">Сотрудники</h2>
+                    <div style="display: flex; gap: 8px;">
+                        <button type="button" class="btn_icon btn_manage-groups" id="btn-manage-groups"
+                            title="Управление группами">
+                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                                stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                <circle cx="12" cy="12" r="3"></circle>
+                                <path
+                                    d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z">
+                                </path>
+                            </svg>
+                        </button>
+                        <button type="button" class="btn btn_add admin-only" id="btn-add-user">+ Добавить</button>
+                    </div>
+                </div>
+
+                <div class="side-search">
+                    <input type="text" class="side-search__input" id="user-search"
+                        placeholder="Поиск сотрудника…" autocomplete="off" />
+                    <button type="button" class="side-search__clear" id="user-search-clear" hidden
+                        title="Очистить">✕</button>
+                </div>
+
+                <div class="side-filter" id="side-filter" hidden>
+                    <span class="side-filter__text" id="side-filter-text"></span>
+                    <button type="button" class="side-filter__reset" id="side-filter-reset"
+                        title="Показать всех">✕</button>
+                </div>
+
+                <div id="users-container"></div>
+
+                <div class="side-footer">
+                    <button type="button" class="btn_small admin-only" id="btn-import">Загрузить из Excel</button>
+                    <button type="button" class="btn_small admin-only" id="btn-export-excel">Выгрузить в Excel</button>
+                    <button type="button" class="btn_link admin-only" id="btn-reset">Сбросить всё</button>
+                </div>
+            </section>
+
+            <section class="content-main">
+                <div class="view-banner" id="view-banner" hidden>
+                    <span class="view-banner__text" id="view-banner-text"></span>
+                    <button type="button" class="view-banner__reset" id="view-banner-reset">Показать весь год</button>
+                </div>
+                <div class="calendar" id="calendar-container"></div>
+            </section>
+        </main>
+    </div>
+
+    <!-- Основной попап для календаря -->
+    <div class="popup">
+        <div class="popup__container" id="popup__container">
+            <h2 class="popup__title">Дата</h2>
+            <div class="popup__content"></div>
+            <button type="button" class="popup__close-button" aria-label="Закрыть" title="Закрыть"></button>
+        </div>
+    </div>
+
+    <!-- НОВЫЙ ПОПАП: Управление группами -->
+    <div class="popup" id="groups-popup">
+        <div class="popup__container" style="width: 380px; max-width: 90%;">
+            <h2 class="popup__title">Управление группами</h2>
+            <div class="popup__content" id="groups-popup-content"
+                style="max-height: 60vh; overflow-y: auto; padding-right: 4px;">
+                <!-- Здесь будет список групп -->
+            </div>
+            <button type="button" class="btn btn_add" id="btn-create-group" style="width: 100%; margin-top: 8px;">
+                + Создать группу
+            </button>
+            <button type="button" class="popup__close-button" id="groups-popup-close" aria-label="Закрыть"
+                title="Закрыть"></button>
+        </div>
+    </div>
+
+    <!-- Попап профиля сотрудника -->
+    <div class="popup" id="profile-popup">
+        <div class="popup__container popup__container_profile">
+            <h2 class="popup__title" id="profile-popup-title">Профиль</h2>
+            <div class="popup__content" id="profile-popup-content"></div>
+            <div class="profile-footer">
+                <div class="profile-norm" id="profile-norm"></div>
+                <div class="popup__actions">
+                    <button type="button" class="btn btn_danger" id="profile-popup-delete" hidden>Удалить профиль</button>
+                    <button type="button" class="btn btn_small" id="profile-popup-cancel">Закрыть</button>
+                    <button type="button" class="btn btn_add" id="profile-popup-save">Сохранить</button>
+                </div>
+            </div>
+            <button type="button" class="popup__close-button" id="profile-popup-close" aria-label="Закрыть"
+                title="Закрыть"></button>
+        </div>
+    </div>
+
+    <!-- Попап выгрузки в Excel -->
+    <div class="popup" id="export-popup">
+        <div class="popup__container popup__container_export">
+            <h2 class="popup__title">Выгрузка в Excel</h2>
+            <div class="popup__content" id="export-popup-content">
+                <div class="export-form">
+                    <div class="export-form__group">
+                        <span class="export-form__label">Кого выгружать</span>
+                        <label class="export-choice">
+                            <input type="radio" name="export-scope" value="all" checked /> Все сотрудники
+                        </label>
+                        <label class="export-choice">
+                            <input type="radio" name="export-scope" value="group" /> Только группу
+                        </label>
+                        <select class="year-select export-form__select" id="export-group" disabled></select>
+                        <label class="export-choice">
+                            <input type="radio" name="export-scope" value="picked" /> Только выбранных
+                        </label>
+                        <div class="export-picked" id="export-picked" hidden>
+                            <input type="text" class="combo__input" id="export-search" placeholder="Поиск по ФИО" />
+                            <div class="export-picked__list" id="export-picked-list"></div>
+                        </div>
+                    </div>
+
+                    <div class="export-form__group">
+                        <span class="export-form__label">Месяцы</span>
+                        <select class="year-select export-form__select" id="export-month"></select>
+                    </div>
+
+                    <label class="export-choice">
+                        <input type="checkbox" id="export-skip-empty" /> Пропускать сотрудников без отпусков
+                    </label>
+                </div>
+
+                <div class="export-summary" id="export-summary"></div>
+            </div>
+            <div class="popup__actions">
+                <button type="button" class="btn btn_small" id="export-cancel">Отмена</button>
+                <button type="button" class="btn btn_add" id="export-run">Выгрузить</button>
+            </div>
+            <button type="button" class="popup__close-button" id="export-close" aria-label="Закрыть"
+                title="Закрыть"></button>
+        </div>
+    </div>
+
+    <!-- Попап загрузки из Excel (только администратор) -->
+    <div class="popup" id="import-popup">
+        <div class="popup__container popup__container_import">
+            <h2 class="popup__title">Загрузка из Excel</h2>
+            <div class="popup__content">
+                <div id="import-step-file">
+                    <label class="import-file" id="import-file-zone">
+                        <input type="file" id="import-file" accept=".xlsx" />
+                        <span class="import-file__name" id="import-file-name">Перетащите файл сюда или выберите на диске</span>
+                    </label>
+                    <p class="import-hint">Выберите файл графика в Excel (.xlsx). Перед загрузкой мы покажем,
+                        кого нашли в файле и что изменится, — в базу данные попадут только после кнопки «Применить».</p>
+                </div>
+
+                <div id="import-step-preview" hidden>
+                    <div class="import-summary" id="import-summary"></div>
+
+                    <div class="import-options">
+                        <label class="export-choice">
+                            <input type="checkbox" id="import-snapshot" checked /> Сделать резервную копию перед записью
+                        </label>
+                        <label class="export-choice">
+                            <input type="checkbox" id="import-download" checked /> Скачать копию на компьютер (JSON)
+                        </label>
+                    </div>
+
+                    <div class="import-table-wrap" id="import-table"></div>
+                    <div class="import-skipped" id="import-skipped"></div>
+                </div>
+
+                <div id="import-step-done" hidden>
+                    <div id="import-result"></div>
+                </div>
+            </div>
+            <div class="popup__actions">
+                <button type="button" class="btn btn_small" id="import-back" hidden>Назад</button>
+                <button type="button" class="btn btn_small" id="import-cancel">Отмена</button>
+                <button type="button" class="btn btn_add" id="import-parse" disabled>Разобрать</button>
+                <button type="button" class="btn btn_add" id="import-apply" hidden>Применить</button>
+                <button type="button" class="btn btn_add" id="import-done-ok" hidden>Готово</button>
+            </div>
+            <button type="button" class="popup__close-button" id="import-close-x" aria-label="Закрыть"
+                title="Закрыть"></button>
+        </div>
+    </div>
+
+    <!-- Плавающее окно журнала действий (только администратор) -->
+    <div class="journal-window" id="journal-popup" hidden>
+        <div class="journal-window__bar" id="journal-drag">
+            <span class="journal-window__title">Журнал действий</span>
+            <div class="journal-window__buttons">
+                <button type="button" class="btn_icon" id="journal-refresh" title="Обновить">⟳</button>
+                <button type="button" class="btn_icon" id="journal-collapse" title="Свернуть">—</button>
+                <button type="button" class="btn_icon" id="journal-close-x" title="Закрыть">✕</button>
+            </div>
+        </div>
+
+        <div class="journal-window__body" id="journal-body">
+            <div class="journal-filters">
+                <select class="year-select" id="journal-level" title="Уровень"></select>
+                <select class="year-select" id="journal-category" title="Раздел"></select>
+                <select class="year-select" id="journal-action" title="Действие"></select>
+                <select class="year-select" id="journal-actor" title="Автор"></select>
+                <input type="text" class="combo__input" id="journal-search" placeholder="Поиск по тексту" />
+                <button type="button" class="btn btn_small" id="journal-sort">Сначала новые</button>
+            </div>
+
+            <div class="journal-list" id="journal-list"></div>
+
+            <div class="journal-footer">
+                <span class="journal-status" id="journal-status"></span>
+                <div class="journal-actions">
+                    <select class="year-select" id="journal-clean-scope" title="Очистка и архив журнала">
+                        <option value="">Очистить…</option>
+                        <option value="archive">Выгрузить и очистить год</option>
+                        <option value="90">Старше 90 дней</option>
+                        <option value="30">Старше 30 дней</option>
+                        <option value="all">Все записи за год</option>
+                    </select>
+                    <select class="year-select" id="journal-format" title="Формат выгрузки">
+                        <option value="csv">CSV</option>
+                        <option value="txt">TXT</option>
+                        <option value="xlsx">Excel</option>
+                    </select>
+                    <button type="button" class="btn btn_small" id="journal-download">Скачать</button>
+                    <button type="button" class="btn btn_small" id="journal-load-more">Показать ещё</button>
+                    <button type="button" class="btn btn_add" id="journal-close">Закрыть</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Попап сброса данных (только администратор) -->
+    <div class="popup" id="reset-popup">
+        <div class="popup__container popup__container_reset">
+            <h2 class="popup__title">Сбросить всё</h2>
+            <div class="popup__content">
+                <p class="reset-summary" id="reset-summary"></p>
+
+                <label class="export-choice">
+                    <input type="checkbox" id="reset-snapshot" checked /> Сохранить резервную копию в базе
+                </label>
+                <label class="export-choice">
+                    <input type="checkbox" id="reset-download" checked /> Скачать копию на компьютер (JSON)
+                </label>
+                <label class="export-choice">
+                    <input type="checkbox" id="reset-access" /> Также удалить доступы (пароли)
+                </label>
+                <label class="export-choice export-choice_danger">
+                    <input type="checkbox" id="reset-confirm" /> Я понимаю, что данные будут удалены
+                </label>
+            </div>
+            <div class="popup__actions">
+                <button type="button" class="btn btn_small" id="reset-cancel">Отмена</button>
+                <button type="button" class="btn btn_danger" id="reset-run" disabled>Сбросить всё</button>
+            </div>
+            <button type="button" class="popup__close-button" id="reset-close-x" aria-label="Закрыть"
+                title="Закрыть"></button>
+        </div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/sortablejs@1.15.0/Sortable.min.js"></script>
+
+    <script type="module" src="./firebase-config.js"></script>
+    <script type="module" src="./scripts/app.js"></script>
+</body>
+
+</html>
