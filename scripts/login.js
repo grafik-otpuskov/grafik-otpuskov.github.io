@@ -470,11 +470,19 @@ async function showProfileStep(userId, userName) {
 
     await loadDictionaries();
 
-    // Профиль берём из карточки: если человек уже был в графике (например, из Excel),
-    // поля должны быть заполнены, а не пустые
+    // Токен после создания аккаунта применяется не сразу: обновляем его,
+    // иначе карточку не прочитать и профиль откроется пустым
+    try {
+        if (window.auth && window.auth.currentUser) await window.auth.currentUser.getIdToken(true);
+    } catch (error) {
+        console.warn('[login] не удалось обновить токен:', error);
+    }
+
+    // Профиль берём из карточки сотрудника: если человек уже был в графике
+    // (например, из Excel), поля должны быть заполнены, а не пустые
     let source = people.find(item => item.id === userId) || null;
 
-    if (!source || !source.profile) {
+    for (let attempt = 0; attempt < 2 && (!source || !source.profile); attempt++) {
         try {
             const snap = await window.firestore.getDoc(
                 window.firestore.doc(window.db, 'vacationData_v2', String(currentYear), 'users', userId)
@@ -483,6 +491,8 @@ async function showProfileStep(userId, userName) {
         } catch (error) {
             console.warn('[login] не удалось прочитать карточку сотрудника:', error);
         }
+
+        if (!source || !source.profile) await new Promise(resolve => setTimeout(resolve, 600));
     }
 
     regProfileForm = createProfileForm(getProfile(source || {}), {
@@ -490,6 +500,15 @@ async function showProfileStep(userId, userName) {
         currentUserId: userId,
         onChange: updateRegNorm
     });
+
+    // Почту подставляем из аккаунта — её человек уже ввёл при получении доступа
+    const accountEmail = (window.auth && window.auth.currentUser && window.auth.currentUser.email) || '';
+    const emailInput = regProfileForm.element.querySelector('.pf-field[data-field="email"] input');
+
+    if (emailInput && accountEmail && !emailInput.value) {
+        emailInput.value = accountEmail;
+        emailInput.dispatchEvent(new Event('input', { bubbles: true }));
+    }
 
     el('reg-profile-form').replaceChildren(regProfileForm.element);
     showError(el('reg-profile-error'), '');
