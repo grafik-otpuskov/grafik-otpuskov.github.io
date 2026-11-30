@@ -64,6 +64,7 @@ async function loadData() {
 
     access = await listAccessRecords();
     buildAccessMap();
+    await backfillClaims();
     await applyPlannedRoles();
 }
 
@@ -114,6 +115,26 @@ function clearPlannedRole(employeeId) {
         { plannedRole: null },
         { merge: true }
     );
+}
+
+// Карточки, привязанные ДО появления защиты, не имеют метки владельца.
+// Проставляем её: тогда второй аккаунт уже не сможет занять эту карточку.
+async function backfillClaims() {
+    for (const user of users) {
+        const account = accountOf(user.id);
+        if (!account || user.claimedBy) continue;
+
+        try {
+            await window.firestore.setDoc(
+                window.firestore.doc(window.db, 'vacationData_v2', String(state.year), 'users', user.id),
+                { claimedBy: account.uid },
+                { merge: true }
+            );
+            user.claimedBy = account.uid;
+        } catch (error) {
+            console.warn('[admin] не удалось закрепить карточку:', error);
+        }
+    }
 }
 
 function matchesQuery(user, query) {
