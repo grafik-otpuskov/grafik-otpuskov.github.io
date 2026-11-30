@@ -124,6 +124,13 @@ select.login__input {
     color: var(--accent-red);
 }
 
+/* Сообщение об успехе (например, письмо для сброса пароля отправлено) */
+.login__notice {
+    font-size: 13px;
+    line-height: 1.45;
+    color: var(--accent-green);
+}
+
 .login__link {
     width: 100%;
     background: transparent;

@@ -8,7 +8,10 @@ import {
     saveUserAccess,
     verifyPassword,
     saveSession,
-    isAuthenticated
+    isAuthenticated,
+    signIn,
+    registerSelf,
+    requestPasswordReset
 } from './auth.js';
 import { setupUserCombobox, escapeHtml } from './user-combobox.js';
 import { createProfileForm } from './profile-form.js';
@@ -30,6 +33,8 @@ const normalizeName = (value) => String(value || '')
 
 const LAST_USER_KEY = 'vacationLastUser';
 
+const stepEmail = el('step-email');
+const stepSignup = el('step-signup');
 const stepTeam = el('step-team');
 const stepUser = el('step-user');
 const stepAdmin = el('step-admin');
@@ -82,7 +87,7 @@ function showLastUser() {
 }
 
 function showStep(step) {
-    [stepTeam, stepUser, stepAdmin, stepProfile].forEach(node => { node.hidden = node !== step; });
+    [stepEmail, stepSignup, stepTeam, stepUser, stepAdmin, stepProfile].forEach(node => { node.hidden = node !== step; });
     document.querySelector('.login').classList.toggle('login_wide', step === stepProfile);
 }
 
@@ -373,7 +378,7 @@ el('reg-start').addEventListener('click', () => {
 
     el('login-who').hidden = true;
     el('reg-block').hidden = false;
-    el('reg-name').focus();
+    el('reg-last').focus();
 });
 
 el('reg-cancel').addEventListener('click', () => {
@@ -522,10 +527,242 @@ el('reg-profile-skip').addEventListener('click', () => {
     finishLogin(pendingUser.id, pendingUser.name, ROLES.USER, currentYear);
 });
 
+// --- вход по почте (Firebase Auth) и регистрация по коду приглашения ---
+
+const LAST_EMAIL_KEY = 'vacationLastEmail';
+
+// Понятные тексты вместо кодов Firebase
+function describeAuthError(reason) {
+    switch (reason) {
+        case 'auth/invalid-email':
+            return 'Проверьте адрес почты';
+        case 'auth/invalid-credential':
+        case 'auth/wrong-password':
+        case 'auth/user-not-found':
+            return 'Неверная почта или пароль';
+        case 'auth/too-many-requests':
+            return 'Слишком много попыток входа. Подождите пару минут';
+        case 'auth/network-request-failed':
+            return 'Нет связи с сервером. Проверьте интернет';
+        case 'auth/operation-not-allowed':
+            return 'В Firebase не включён вход по почте — сообщите администратору';
+        case 'no-access':
+            return 'Аккаунт есть, но доступ к графику не выдан. Обратитесь к администратору';
+        case 'access-write-failed':
+            return 'Код приглашения не подошёл';
+        case 'auth/email-already-in-use':
+            return 'Такая почта уже зарегистрирована — войдите или сбросьте пароль письмом';
+        case 'auth/weak-password':
+            return 'Пароль слишком простой: минимум 6 символов';
+        default:
+            return 'Не удалось выполнить вход. Попробуйте ещё раз';
+    }
+}
+
+const validEmail = (value) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(value || '').trim());
+const namePartPattern = /^[А-Яа-яЁёA-Za-z][А-Яа-яЁёA-Za-z-]*$/;
+
+function goToApp(year) {
+    if (year) localStorage.setItem('vacationYear', String(year));
+    window.location.href = 'index.html';
+}
+
+el('email-submit').addEventListener('click', async () => {
+    const button = el('email-submit');
+    const errorNode = el('email-error');
+    const noticeNode = el('email-notice');
+    const email = el('email-input').value.trim();
+    const password = el('email-password').value;
+
+    showError(errorNode, '');
+    showError(noticeNode, '');
+
+    if (!validEmail(email)) {
+        showError(errorNode, 'Укажите свою почту — например name@company.ru');
+        el('email-input').focus();
+        return;
+    }
+    if (!password) {
+        showError(errorNode, 'Введите пароль');
+        el('email-password').focus();
+        return;
+    }
+
+    button.disabled = true;
+    button.textContent = 'Вход…';
+
+    try {
+        const result = await signIn(email, password);
+
+        if (!result.ok) {
+            showError(errorNode, describeAuthError(result.reason));
+            return;
+        }
+
+        try { localStorage.setItem(LAST_EMAIL_KEY, email); } catch (error) { /* не критично */ }
+
+        logEvent({
+            action: 'auth.login',
+            message: `Вход: ${result.access.name || email} (${result.access.role === ROLES.ADMIN ? 'администратор' : 'сотрудник'})`,
+            targetId: result.access.employeeId || '',
+            targetName: result.access.name || email
+        });
+
+        goToApp();
+    } catch (error) {
+        console.error('[login] ошибка входа:', error);
+        showError(errorNode, describeAuthError('auth-error'));
+    } finally {
+        button.disabled = false;
+        button.textContent = 'Войти';
+    }
+});
+
+// Письмо для сброса пароля
+el('email-reset').addEventListener('click', async () => {
+    const errorNode = el('email-error');
+    const noticeNode = el('email-notice');
+    const email = el('email-input').value.trim();
+
+    showError(errorNode, '');
+    showError(noticeNode, '');
+
+    if (!validEmail(email)) {
+        showError(errorNode, 'Сначала введите почту, потом нажмите «Забыли пароль»');
+        return;
+    }
+
+    try {
+        await requestPasswordReset(email);
+        showError(noticeNode, `Письмо для сброса пароля отправлено на ${email}. Проверьте почту и папку «Спам»`);
+    } catch (error) {
+        console.error('[login] сброс пароля:', error);
+        showError(errorNode, describeAuthError(error && error.code));
+    }
+});
+
+el('email-signup').addEventListener('click', () => {
+    showError(el('email-error'), '');
+    showError(el('email-notice'), '');
+    showStep(stepSignup);
+    el('signup-last').focus();
+});
+
+el('signup-cancel').addEventListener('click', () => showStep(stepEmail));
+
+el('email-old-way').addEventListener('click', () => {
+    showStep(stepTeam);
+    el('team-password').focus();
+});
+
+el('signup-submit').addEventListener('click', async () => {
+    const button = el('signup-submit');
+    const errorNode = el('signup-error');
+
+    const lastName = el('signup-last').value.trim();
+    const firstName = el('signup-first').value.trim();
+    const email = el('signup-email').value.trim();
+    const password = el('signup-password').value;
+    const password2 = el('signup-password2').value;
+    const inviteCode = el('signup-invite').value;
+
+    showError(errorNode, '');
+
+    if (!lastName || !firstName) {
+        showError(errorNode, 'Укажите фамилию и имя — оба поля обязательны');
+        (lastName ? el('signup-first') : el('signup-last')).focus();
+        return;
+    }
+    if (!namePartPattern.test(lastName) || !namePartPattern.test(firstName)) {
+        showError(errorNode, 'Фамилия и имя — только буквы (можно дефис), без цифр и лишних пробелов');
+        return;
+    }
+    if (!validEmail(email)) {
+        showError(errorNode, 'Укажите почту — на неё можно будет сбросить пароль');
+        el('signup-email').focus();
+        return;
+    }
+    if (password.length < 6) {
+        showError(errorNode, 'Пароль Firebase требует минимум 6 символов');
+        return;
+    }
+    if (password !== password2) {
+        showError(errorNode, 'Пароли не совпадают');
+        return;
+    }
+    if (!inviteCode) {
+        showError(errorNode, 'Введите код приглашения — его выдаёт администратор');
+        el('signup-invite').focus();
+        return;
+    }
+
+    const name = `${lastName} ${firstName}`;
+    const duplicate = people.find(user => normalizeName(user.name) === normalizeName(name));
+    if (duplicate) {
+        showError(errorNode, `«${name}» уже есть в графике. Вернитесь назад и войдите или уточните у администратора`);
+        return;
+    }
+
+    button.disabled = true;
+    button.textContent = 'Создание…';
+
+    try {
+        const result = await registerSelf({ email, password, inviteCode, name });
+
+        if (!result.ok) {
+            showError(errorNode, describeAuthError(result.reason));
+            return;
+        }
+
+        // Карточка сотрудника: id детерминированный (u_<uid>), тот же, что в документе доступа
+        const { doc, setDoc } = window.firestore;
+        const ref = doc(window.db, 'vacationData_v2', String(currentYear), 'users', result.employeeId);
+
+        await setDoc(ref, {
+            name,
+            color: '#' + Math.floor(Math.random() * 16777215).toString(16).padStart(6, '0'),
+            vacations: [],
+            order: Date.now(),
+            isHidden: false,
+            isVisible: true,
+            groupId: ''
+        });
+
+        logEvent({
+            action: 'auth.signup',
+            message: `Зарегистрировался: ${name}`,
+            targetId: result.employeeId,
+            targetName: name
+        });
+
+        // Дальше — тот же шаг профиля, что и в старом входе
+        await showProfileStep(result.employeeId, name);
+    } catch (error) {
+        console.error('[login] ошибка регистрации:', error);
+        showError(errorNode, 'Не удалось завершить регистрацию, попробуйте ещё раз');
+    } finally {
+        button.disabled = false;
+        button.textContent = 'Создать и продолжить';
+    }
+});
+
+['signup-last', 'signup-first', 'signup-email', 'signup-password', 'signup-password2', 'signup-invite'].forEach(id => {
+    el(id).addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') el('signup-submit').click();
+    });
+});
+
+['email-input', 'email-password'].forEach(id => {
+    el(id).addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') el('email-submit').click();
+    });
+});
+
 // --- старт ---
 
 if (isAuthenticated()) {
     window.location.replace('index.html');
 } else {
-    el('team-password').focus();
+    showStep(stepEmail);
+    el('email-input').focus();
 }

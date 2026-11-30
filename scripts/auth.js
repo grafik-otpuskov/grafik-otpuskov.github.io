@@ -182,6 +182,167 @@ export async function listAccessRecords() {
     return records;
 }
 
+// --- Firebase Auth: вход, регистрация по коду приглашения, сессия ---
+//
+// Ключ доступа теперь — uid из Firebase Auth, а не id документа сотрудника.
+// Документ access/{uid} хранит: role, name, employeeId (кто это в графике),
+// email и invite (SHA-256 кода приглашения — его проверяют правила Firestore).
+
+const UID_KEY = 'vacationUserUid';
+
+export function getCurrentUid() {
+    return sessionStorage.getItem(UID_KEY) || '';
+}
+
+// Сохранение сессии с uid: он нужен, чтобы читать свой документ доступа
+export function saveAuthSession({ uid = '', employeeId = '', name = '', role = ROLES.USER } = {}) {
+    saveSession({ userId: employeeId, name, role });
+    if (uid) sessionStorage.setItem(UID_KEY, uid);
+    else sessionStorage.removeItem(UID_KEY);
+}
+
+export function clearAuthSession() {
+    clearSession();
+    sessionStorage.removeItem(UID_KEY);
+}
+
+export function hashInviteCode(code) {
+    return sha256Hex(code);
+}
+
+export async function readAccessByUid(uid) {
+    if (!uid) return null;
+    const snap = await window.firestore.getDoc(docRef(ACCESS_COLLECTION, uid));
+    return snap.exists() ? snap.data() : null;
+}
+
+// Вход: почта + пароль (Firebase Auth). Без документа доступа внутрь не пускаем.
+export async function signIn(email, password) {
+    const { signInWithEmailAndPassword } = window.firebaseAuth;
+
+    let credential;
+    try {
+        credential = await signInWithEmailAndPassword(window.auth, String(email || '').trim(), password);
+    } catch (error) {
+        return { ok: false, reason: (error && error.code) || 'auth-error' };
+    }
+
+    const uid = credential.user.uid;
+    const access = await readAccessByUid(uid);
+
+    if (!access) {
+        await signOutNow();
+        return { ok: false, reason: 'no-access' };
+    }
+
+    saveAuthSession({
+        uid,
+        employeeId: access.employeeId || '',
+        name: access.name || '',
+        role: access.role || ROLES.USER
+    });
+
+    return { ok: true, uid, access };
+}
+
+// Регистрация «меня нет в списке»: создаём аккаунт и документ доступа.
+// Код приглашения правила Firestore сверяют с auth/password, поэтому без верного
+// кода документ доступа создать нельзя — и данные остаются закрытыми.
+export async function registerSelf({ email, password, inviteCode, employeeId = '', name = '' }) {
+    const invite = await hashInviteCode(inviteCode);
+    const { createUserWithEmailAndPassword } = window.firebaseAuth;
+
+    let credential;
+    try {
+        credential = await createUserWithEmailAndPassword(window.auth, String(email || '').trim(), password);
+    } catch (error) {
+        return { ok: false, reason: (error && error.code) || 'auth-error' };
+    }
+
+    const uid = credential.user.uid;
+    // id сотрудника в графике: детерминированный, чтобы записать его сразу в доступ
+    // (менять документ доступа сам сотрудник потом не может — это право администратора)
+    const employeeIdFinal = employeeId || `u_${uid}`;
+
+    try {
+        await window.firestore.setDoc(docRef(ACCESS_COLLECTION, uid), {
+            role: ROLES.USER,
+            name,
+            employeeId: employeeIdFinal,
+            email: String(email || '').trim(),
+            invite,
+            updatedAt: Date.now()
+        });
+    } catch (error) {
+        console.error('[auth] не удалось создать доступ:', error);
+        return { ok: false, reason: 'access-write-failed', uid };
+    }
+
+    saveAuthSession({ uid, employeeId: employeeIdFinal, name, role: ROLES.USER });
+    return { ok: true, uid, employeeId: employeeIdFinal };
+}
+
+export async function signOutNow() {
+    try {
+        await window.firebaseAuth.signOut(window.auth);
+    } catch (error) {
+        console.warn('[auth] выход из Firebase не удался:', error);
+    }
+    clearAuthSession();
+}
+
+// Проверка сессии при загрузке: пользователь в Firebase есть — подтягиваем роль
+// и сотрудника; доступа нет — выходим.
+export async function restoreAuthSession() {
+    const { onAuthStateChanged } = window.firebaseAuth;
+
+    return new Promise(resolve => {
+        const unsubscribe = onAuthStateChanged(window.auth, async user => {
+            unsubscribe();
+
+            if (!user) {
+                clearAuthSession();
+                resolve(null);
+                return;
+            }
+
+            const access = await readAccessByUid(user.uid);
+            if (!access) {
+                await signOutNow();
+                resolve(null);
+                return;
+            }
+
+            saveAuthSession({
+                uid: user.uid,
+                employeeId: access.employeeId || '',
+                name: access.name || '',
+                role: access.role || ROLES.USER
+            });
+
+            resolve({ uid: user.uid, access });
+        });
+    });
+}
+
+// Письмо для сброса пароля — штатная бесплатная функция Firebase
+export async function requestPasswordReset(email) {
+    await window.firebaseAuth.sendPasswordResetEmail(window.auth, String(email || '').trim());
+}
+
+// --- код приглашения (общий пароль команды) ---
+
+export async function getInviteHash() {
+    const snap = await window.firestore.getDoc(docRef('auth', 'password'));
+    return snap.exists() ? (snap.data().hash || '') : '';
+}
+
+export async function setInviteCode(code) {
+    const hash = await sha256Hex(code);
+    await window.firestore.setDoc(docRef('auth', 'password'), { hash, updatedAt: Date.now() }, { merge: true });
+    return hash;
+}
+
 // --- кто из сотрудников администратор (для значков в интерфейсе) ---
 
 let adminIds = null;
@@ -195,7 +356,10 @@ export function loadAdminIds() {
         .then(snapshot => {
             adminIds = new Set();
             snapshot.forEach(doc => {
-                if ((doc.data() || {}).role === ROLES.ADMIN) adminIds.add(doc.id);
+                const data = doc.data() || {};
+                // Ключ документа — uid, а в интерфейсе нужен id сотрудника
+                const employeeId = data.employeeId || doc.id;
+                if (data.role === ROLES.ADMIN) adminIds.add(employeeId);
             });
             return adminIds;
         })
