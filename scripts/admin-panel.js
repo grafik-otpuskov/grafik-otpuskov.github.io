@@ -49,6 +49,55 @@ const roleOf = (employeeId) => {
 
 const hasPassword = (employeeId) => !!accountOf(employeeId);
 
+// --- фильтры и сортировка таблицы ---
+
+const collator = new Intl.Collator('ru', { numeric: true, sensitivity: 'base' });
+
+let sortKey = 'name';   // name | personnelNumber | group | email | role
+let sortDir = 1;        // 1 — по возрастанию, -1 — по убыванию
+let roleFilter = '';
+let groupFilter = '';
+let accessFilter = '';  // '' | yes | no
+
+// Группа для фильтра: «Без группы» — один общий ключ
+const groupKeyOf = (user) => {
+    const id = user && user.groupId;
+    return (id && id !== 'ungrouped' && groupNames[id]) ? id : '__none__';
+};
+
+function matchesFilters(user) {
+    if (roleFilter && roleOf(user.id) !== roleFilter) return false;
+    if (groupFilter && groupKeyOf(user) !== groupFilter) return false;
+
+    if (accessFilter) {
+        const gotAccess = hasPassword(user.id);
+        if (accessFilter === 'yes' && !gotAccess) return false;
+        if (accessFilter === 'no' && gotAccess) return false;
+    }
+
+    return true;
+}
+
+function sortValue(user, key) {
+    const profile = user.profile || {};
+
+    switch (key) {
+        case 'personnelNumber': return profile.personnelNumber || '';
+        case 'group': return groupNames[user.groupId] || '';
+        case 'email': return emailOf(user);
+        case 'role': return ROLE_LABELS[roleOf(user.id)] || '';
+        default: return user.name || '';
+    }
+}
+
+function compareUsers(a, b) {
+    const cmp = collator.compare(sortValue(a, sortKey), sortValue(b, sortKey));
+    if (cmp !== 0) return cmp * sortDir;
+    return collator.compare(a.name || '', b.name || '');
+}
+
+const sortMark = (key) => (sortKey === key ? (sortDir > 0 ? ' ↑' : ' ↓') : '');
+
 function setStatus(text, isError = false) {
     if (!statusNode) return;
 
@@ -193,23 +242,36 @@ function renderUsers() {
 
     const rows = users
         .filter(user => matchesQuery(user, query))
-        .sort((a, b) => String(a.name || '').localeCompare(String(b.name || ''), 'ru'));
+        .filter(matchesFilters)
+        .sort(compareUsers);
+
+    const head = (key, label) =>
+        `<th class="admin-table__sortable" data-sort="${key}" title="Сортировать по столбцу">${label}${sortMark(key)}</th>`;
 
     listNode.innerHTML = `
         <table class="admin-table">
             <thead>
                 <tr>
-                    <th>Сотрудник</th>
-                    <th>Табельный</th>
-                    <th>Группа</th>
-                    <th>Почта</th>
-                    <th>Роль</th>
+                    ${head('name', 'Сотрудник')}
+                    ${head('personnelNumber', 'Табельный')}
+                    ${head('group', 'Группа')}
+                    ${head('email', 'Почта')}
+                    ${head('role', 'Роль')}
                     <th></th>
                 </tr>
             </thead>
             <tbody>${rows.map(rowHtml).join('') || '<tr><td colspan="6">Никого не найдено</td></tr>'}</tbody>
         </table>
     `;
+
+    listNode.querySelectorAll('th[data-sort]').forEach(th => {
+        th.addEventListener('click', () => {
+            const key = th.dataset.sort;
+            if (sortKey === key) sortDir = -sortDir;
+            else { sortKey = key; sortDir = 1; }
+            renderUsers();
+        });
+    });
 
     rows.forEach(user => {
         const roleSelect = document.getElementById(`role-${user.id}`);
@@ -225,9 +287,65 @@ function renderUsers() {
         if (unbindButton) unbindButton.addEventListener('click', () => unbindUser(user));
     });
 
+    const admins = Object.keys(access).filter(uid => (access[uid] || {}).role === ROLES.ADMIN).length;
+    const narrowed = rows.length !== users.length;
+
     setStatus(`Сотрудников: ${users.length}`
-        + (query ? ` · найдено: ${rows.length}` : '')
-        + ` · администраторов: ${Object.keys(access).filter(uid => (access[uid] || {}).role === ROLES.ADMIN).length}`);
+        + (narrowed ? ` · показано: ${rows.length}` : '')
+        + ` · администраторов: ${admins}`);
+}
+
+// --- фильтры над таблицей ---
+
+function syncFilterControls() {
+    const roleNode = document.getElementById('admin-role-filter');
+    if (roleNode) roleNode.value = roleFilter;
+
+    const groupNode = document.getElementById('admin-group-filter');
+    if (groupNode) groupNode.value = groupFilter;
+
+    const accessNode = document.getElementById('admin-access-filter');
+    if (accessNode) accessNode.value = accessFilter;
+}
+
+// Списки ролей и групп строим по данным — вызывается после загрузки сотрудников
+function fillFilters() {
+    const roleNode = document.getElementById('admin-role-filter');
+    if (roleNode) {
+        roleNode.innerHTML = [
+            '<option value="">Все роли</option>',
+            `<option value="${ROLES.ADMIN}">${ROLE_LABELS[ROLES.ADMIN]}</option>`,
+            `<option value="${ROLES.USER}">${ROLE_LABELS[ROLES.USER]}</option>`
+        ].join('');
+    }
+
+    const groupNode = document.getElementById('admin-group-filter');
+    if (groupNode) {
+        const options = Object.keys(groupNames)
+            .filter(id => id !== 'ungrouped')
+            .sort((a, b) => collator.compare(groupNames[a] || '', groupNames[b] || ''))
+            .map(id => `<option value="${escapeHtml(id)}">${escapeHtml(groupNames[id] || 'Без имени')}</option>`);
+
+        groupNode.innerHTML = [
+            '<option value="">Все группы</option>',
+            ...options,
+            '<option value="__none__">Без группы</option>'
+        ].join('');
+    }
+
+    syncFilterControls();
+}
+
+function resetFilters() {
+    roleFilter = '';
+    groupFilter = '';
+    accessFilter = '';
+
+    const searchNode = document.getElementById('admin-search');
+    if (searchNode) searchNode.value = '';
+
+    syncFilterControls();
+    renderUsers();
 }
 
 // --- действия ---
@@ -405,6 +523,18 @@ function buildPanelHtml() {
                     <input type="text" class="profile-form__input" id="admin-search"
                         placeholder="Поиск: ФИО, табельный, группа, почта" autocomplete="off" />
                 </div>
+
+                <div class="admin-panel__filters">
+                    <select class="year-select" id="admin-role-filter" title="Фильтр по роли"></select>
+                    <select class="year-select" id="admin-group-filter" title="Фильтр по группе"></select>
+                    <select class="year-select" id="admin-access-filter" title="Фильтр по доступу">
+                        <option value="">Любой доступ</option>
+                        <option value="yes">Есть доступ</option>
+                        <option value="no">Нет доступа</option>
+                    </select>
+                    <button type="button" class="btn btn_small" id="admin-filters-reset">Сбросить</button>
+                </div>
+
                 <div class="admin-panel__table" id="admin-users"></div>
             </div>
 
@@ -440,6 +570,27 @@ export async function renderAdminPanel(container) {
     const searchNode = document.getElementById('admin-search');
     if (searchNode) searchNode.addEventListener('input', renderUsers);
 
+    const roleFilterNode = document.getElementById('admin-role-filter');
+    if (roleFilterNode) roleFilterNode.addEventListener('change', () => {
+        roleFilter = roleFilterNode.value;
+        renderUsers();
+    });
+
+    const groupFilterNode = document.getElementById('admin-group-filter');
+    if (groupFilterNode) groupFilterNode.addEventListener('change', () => {
+        groupFilter = groupFilterNode.value;
+        renderUsers();
+    });
+
+    const accessFilterNode = document.getElementById('admin-access-filter');
+    if (accessFilterNode) accessFilterNode.addEventListener('change', () => {
+        accessFilter = accessFilterNode.value;
+        renderUsers();
+    });
+
+    const resetFiltersButton = document.getElementById('admin-filters-reset');
+    if (resetFiltersButton) resetFiltersButton.addEventListener('click', resetFilters);
+
     const teamButton = document.getElementById('team-password-save');
     if (teamButton) teamButton.addEventListener('click', saveTeamPassword);
 
@@ -450,6 +601,7 @@ export async function renderAdminPanel(container) {
 
     try {
         await loadData();
+        fillFilters();
         renderUsers();
         await refreshAdminPasswordHint();
     } catch (error) {

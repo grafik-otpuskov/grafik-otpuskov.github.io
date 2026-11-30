@@ -32,6 +32,19 @@
     max-width: 420px;
 }
 
+.admin-panel__filters {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+}
+
+.admin-panel__filters .year-select {
+    min-width: 150px;
+    font-size: 13px;
+    padding: 6px 30px 6px 12px;
+}
+
 .admin-panel__table {
     max-height: 42vh;
     overflow: auto;
@@ -69,6 +82,16 @@
 
 .admin-table__name {
     min-width: 180px;
+}
+
+/* Заголовки столбцов сортируют по клику */
+.admin-table__sortable {
+    cursor: pointer;
+    user-select: none;
+}
+
+.admin-table__sortable:hover {
+    color: var(--text-primary);
 }
 
 .admin-table__role {
