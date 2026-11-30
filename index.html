@@ -55,6 +55,13 @@
                         <span class="user-chip__sub" id="user-chip-sub"></span>
                     </span>
                 </button>
+                <button type="button" class="btn_icon" id="btn-help" title="Инструкции">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                        stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"></path>
+                        <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"></path>
+                    </svg>
+                </button>
                 <button type="button" class="btn_icon btn_journal admin-only" id="btn-journal" title="Журнал действий">
                     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"
                         stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -328,6 +335,21 @@
                 <button type="button" class="btn btn_danger" id="reset-run" disabled>Сбросить всё</button>
             </div>
             <button type="button" class="popup__close-button" id="reset-close-x" aria-label="Закрыть"
+                title="Закрыть"></button>
+        </div>
+    </div>
+
+    <!-- Окно с инструкциями: сотруднику — своя, администратору — обе -->
+    <div class="popup" id="help-popup">
+        <div class="popup__container popup__container_help">
+            <h2 class="popup__title">Инструкции</h2>
+            <div class="help-tabs" id="help-tabs" hidden></div>
+            <div class="popup__content help-doc" id="help-content"></div>
+            <div class="popup__actions">
+                <button type="button" class="btn btn_small" id="help-download">Скачать файлом</button>
+                <button type="button" class="btn btn_add" id="help-close">Закрыть</button>
+            </div>
+            <button type="button" class="popup__close-button" id="help-close-x" aria-label="Закрыть"
                 title="Закрыть"></button>
         </div>
     </div>

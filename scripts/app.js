@@ -20,6 +20,7 @@ import { initJournal } from './journal-window.js';
 import { initResetDialog } from './reset-dialog.js';
 import { initImportDialog } from './import-dialog.js';
 import { logEvent, schedulePrune } from './log.js';
+import { initHelp } from './help-popup.js';
 
 const usersContainer = document.getElementById('users-container');
 const updateCalendarVacations = () => renderCalendarVacations(scheduleSave, requestRender, renderUserCard);
@@ -636,6 +637,7 @@ function bootApp() {
     ensureUngroupedGroup().then(() => {
         initUserChip();
         initProfileModal();
+        initHelp();
 
         // Администратор держит приложение открытым: сразу переносим заранее
         // назначенные роли, как только у сотрудника появился аккаунт

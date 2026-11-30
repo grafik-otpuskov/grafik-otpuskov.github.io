@@ -1,0 +1,83 @@
+/* 09-help.css — окно «Инструкции» */
+
+.popup__container.popup__container_help {
+    width: 760px;
+    max-width: 94%;
+}
+
+.help-tabs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 12px;
+    border-bottom: 1px solid var(--border-color);
+}
+
+.help-tab {
+    padding: 8px 12px;
+    background: transparent;
+    border: 0;
+    border-bottom: 2px solid transparent;
+    color: var(--text-secondary);
+    font-family: inherit;
+    font-size: 13px;
+    cursor: pointer;
+}
+
+.help-tab:hover {
+    color: var(--text-primary);
+}
+
+.help-tab_active {
+    color: var(--accent-green);
+    border-bottom-color: var(--accent-green);
+}
+
+.help-doc {
+    max-height: 58vh;
+    overflow: auto;
+    padding: 20px 0;
+}
+
+.help-doc h1 {
+    margin: 0 0 14px;
+    font-size: 20px;
+    line-height: 1.3;
+}
+
+.help-doc h2 {
+    margin: 22px 0 8px;
+    padding-bottom: 6px;
+    border-bottom: 1px solid var(--border-color);
+    font-size: 15px;
+}
+
+.help-doc p,
+.help-doc li {
+    font-size: 14px;
+    line-height: 1.55;
+    color: var(--text-secondary);
+}
+
+.help-doc p {
+    margin: 8px 0;
+}
+
+.help-doc ul,
+.help-doc ol {
+    margin: 8px 0;
+    padding-left: 22px;
+}
+
+.help-doc li {
+    margin: 5px 0;
+}
+
+.help-doc b {
+    color: var(--text-primary);
+}
+
+.help-doc a {
+    color: var(--accent-blue);
+    word-break: break-all;
+}
