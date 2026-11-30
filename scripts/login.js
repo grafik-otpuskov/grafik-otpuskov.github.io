@@ -470,8 +470,23 @@ async function showProfileStep(userId, userName) {
 
     await loadDictionaries();
 
-    regProfileForm = createProfileForm(getProfile({}), {
-        users: people,
+    // Профиль берём из карточки: если человек уже был в графике (например, из Excel),
+    // поля должны быть заполнены, а не пустые
+    let source = people.find(item => item.id === userId) || null;
+
+    if (!source || !source.profile) {
+        try {
+            const snap = await window.firestore.getDoc(
+                window.firestore.doc(window.db, 'vacationData_v2', String(currentYear), 'users', userId)
+            );
+            if (snap.exists()) source = { id: userId, ...snap.data() };
+        } catch (error) {
+            console.warn('[login] не удалось прочитать карточку сотрудника:', error);
+        }
+    }
+
+    regProfileForm = createProfileForm(getProfile(source || {}), {
+        users: people.length ? people : selfCandidates,
         currentUserId: userId,
         onChange: updateRegNorm
     });
