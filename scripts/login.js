@@ -495,7 +495,18 @@ async function showProfileStep(userId, userName) {
         if (!source || !source.profile) await new Promise(resolve => setTimeout(resolve, 600));
     }
 
-    regProfileForm = createProfileForm(getProfile(source || {}), {
+    // Если карточка уже заполнена (например, данные пришли из Excel) — форму не показываем,
+    // человек сразу попадает в график. Пустая форма только пугает.
+    const existingProfile = getProfile(source || {});
+    const alreadyFilled = ['legalEntity', 'city', 'department', 'position', 'personnelNumber', 'hireDate', 'email']
+        .some(key => existingProfile[key]);
+
+    if (alreadyFilled) {
+        finishLogin(userId, userName, ROLES.USER, currentYear);
+        return;
+    }
+
+    regProfileForm = createProfileForm(existingProfile, {
         users: people.length ? people : selfCandidates,
         currentUserId: userId,
         onChange: updateRegNorm
