@@ -19,6 +19,7 @@ function read() {
             hiddenUsers: Array.isArray(data.hiddenUsers) ? data.hiddenUsers : [],
             hiddenGroups: Array.isArray(data.hiddenGroups) ? data.hiddenGroups : [],
             collapsedGroups: Array.isArray(data.collapsedGroups) ? data.collapsedGroups : [],
+            collapsedUsers: (data.collapsedUsers && typeof data.collapsedUsers === 'object') ? data.collapsedUsers : {},
             overlapScope: data.overlapScope === 'all' ? 'all' : 'group',
             orders: {
                 users: Array.isArray(orders.users) ? orders.users : [],
@@ -27,7 +28,8 @@ function read() {
         };
     } catch (error) {
         return {
-            hiddenUsers: [], hiddenGroups: [], collapsedGroups: [], overlapScope: 'group',
+            hiddenUsers: [], hiddenGroups: [], collapsedGroups: [], collapsedUsers: {},
+            overlapScope: 'group',
             orders: { users: [], groups: [] }
         };
     }
@@ -103,6 +105,22 @@ export function setGroupCollapsed(groupId, collapsed) {
 // Возвращает новое состояние: true — свёрнута
 export function toggleGroupCollapsed(groupId) {
     return setGroupCollapsed(groupId, !isGroupCollapsed(groupId));
+}
+
+// --- свёрнута ли карточка сотрудника (личная настройка) ---
+// Общий признак isHidden приходит из базы (например, после загрузки из Excel:
+// карточки свёрнуты). Развернул/свернул вручную — запоминаем только у себя.
+
+export function getUserCollapsed(userId) {
+    const value = read().collapsedUsers[userId];
+    return value === true || value === false ? value : null;
+}
+
+export function setUserCollapsed(userId, collapsed) {
+    const view = read();
+    view.collapsedUsers[userId] = !!collapsed;
+    write(view);
+    return !!collapsed;
 }
 
 // Первый вход (настройки ещё ни разу не сохранялись): группы показываем свёрнутыми —

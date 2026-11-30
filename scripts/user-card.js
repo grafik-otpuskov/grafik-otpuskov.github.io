@@ -3,7 +3,7 @@ import { state, discardPendingRemote } from './state.js';
 import { getCalendarDays, getWorkingDays, validateInternalOverlap, getExternalOverlaps, getIconEye, getIconEyeOff, getIconWarning, getIconDrag, getIconProfile, countDaysFromYearStart } from './utils.js';
 import { highlightUserVacations, clearUserVacationHighlight, highlightVacationPeriod, clearVacationPeriodHighlight, getHighlightedVacationId, scrollToVacationPeriod, isUserShownOnCalendar } from './calendar-grid.js';
 import { canEditUser, canManageUsers, isAdminCard } from './auth.js';
-import { isUserHidden, isGroupHidden, toggleUserHidden, setUserHidden, getOverlapScope } from './view-prefs.js';
+import { isUserHidden, isGroupHidden, toggleUserHidden, setUserHidden, getOverlapScope, getUserCollapsed, setUserCollapsed } from './view-prefs.js';
 import { openProfileModal } from './profile-modal.js';
 import { updateUserChip } from './user-chip.js';
 import { getProfile, getEntitlement, isParentalLeave, formatOverDays, formatShortDays, composeShortName } from './profile.js';
@@ -366,7 +366,10 @@ export function renderUserCard(user, requestRender, updateCalendarVacations) {
 
     // Видимость — личная настройка (localStorage), у каждого своя
     const isVisible = !isUserHidden(user.id);
-    const isHidden = user.isHidden === true;
+    // Свёрнута ли карточка: личная настройка важнее общего признака из базы
+    // (isHidden приходит из импорта Excel, тогда карточки свёрнуты у всех)
+    const collapsedOverride = getUserCollapsed(user.id);
+    const isHidden = collapsedOverride === null ? user.isHidden === true : collapsedOverride;
 
     // Отпуска всегда по дате начала — ручное перетаскивание периодов больше не нужно
     sortVacations(user);
@@ -514,8 +517,10 @@ export function renderUserCard(user, requestRender, updateCalendarVacations) {
 
     wrapper.querySelector('.toggle-btn').addEventListener('click', (e) => {
         e.stopPropagation();
-        user.isHidden = !user.isHidden;
-        scheduleSave(user.id, user, requestRender);
+
+        // Свёрнутость карточки — личная настройка: в общую карточку не пишем, иначе
+        // у сотрудников без прав запись отклонялась и карточка раскрывалась обратно
+        setUserCollapsed(user.id, !isHidden);
         renderUserCard(user, requestRender, updateCalendarVacations);
     });
 
