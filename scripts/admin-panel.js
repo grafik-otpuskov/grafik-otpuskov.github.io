@@ -428,6 +428,7 @@ function openColumnMenu(key, anchor) {
     const allBox = panel.querySelector('input[data-all]');
     const search = panel.querySelector('.column-menu__search');
     const listNode = panel.querySelector('.column-menu__list');
+    const resetButton = panel.querySelector('.column-menu__reset');
 
     const applySelection = () => {
         const values = rows.filter(item => item.box.checked).map(item => item.value);
@@ -436,6 +437,9 @@ function openColumnMenu(key, anchor) {
         else columnFilters[key] = new Set(values);
 
         allBox.checked = !columnFilters[key];
+        // Кнопка сброса появляется вместе с фильтром: меню не перерисовывается,
+        // поэтому состояние disabled обновляем вручную
+        resetButton.disabled = !columnFilters[key];
         renderUsers();
     };
 
@@ -506,7 +510,7 @@ function openColumnMenu(key, anchor) {
         });
     });
 
-    panel.querySelector('.column-menu__reset').addEventListener('click', () => {
+    resetButton.addEventListener('click', () => {
         delete columnFilters[key];
         closeColumnMenu();
         renderUsers();
