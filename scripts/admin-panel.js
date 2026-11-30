@@ -30,6 +30,15 @@ let statusNode = null;
 // Аккаунт сотрудника (появляется после получения доступа)
 const accountOf = (employeeId) => accessByEmployee[employeeId] || null;
 
+// Почта сотрудника: актуальную ведём в карточке профиля (поле «Почта»),
+// а в документе доступа она может отстать — используем её только как запасной.
+const emailOf = (user) => {
+    const profile = (user && user.profile) || {};
+    const account = user ? accountOf(user.id) : null;
+    const accessEmail = account ? ((access[account.uid] || {}).email || '') : '';
+    return profile.email || accessEmail || '';
+};
+
 // Роль берём из аккаунта, а если аккаунта ещё нет — из пометки администратора
 const roleOf = (employeeId) => {
     const account = accountOf(employeeId);
@@ -144,7 +153,7 @@ function matchesQuery(user, query) {
     const haystack = [
         user.name,
         profile.personnelNumber,
-        profile.email,
+        emailOf(user),
         groupNames[user.groupId] || ''
     ].join(' ').toLowerCase();
 
@@ -164,7 +173,7 @@ function rowHtml(user) {
             <td class="admin-table__name">${escapeHtml(user.name || '—')}</td>
             <td>${escapeHtml(profile.personnelNumber || '—')}</td>
             <td>${escapeHtml(groupNames[user.groupId] || 'Без группы')}</td>
-            <td>${escapeHtml((accountOf(user.id) ? (((access[accountOf(user.id).uid] || {}).email) || '') : '') || profile.email || '—')}</td>
+            <td>${escapeHtml(emailOf(user) || '—')}</td>
             <td><select class="year-select admin-table__role" id="role-${escapeHtml(user.id)}">${options}</select></td>
             <td class="admin-table__actions">
                 <button type="button" class="btn btn_small" id="reset-${escapeHtml(user.id)}">Письмо для пароля</button>
@@ -349,7 +358,7 @@ async function resetPassword(user) {
     if (!confirm(`Отправить «${user.name}» письмо для смены пароля?`)) return;
 
     try {
-        const result = await sendResetForEmployee(user.id);
+        const result = await sendResetForEmployee(user.id, state.year);
 
         if (!result.ok) {
             setStatus(result.reason === 'no-account'

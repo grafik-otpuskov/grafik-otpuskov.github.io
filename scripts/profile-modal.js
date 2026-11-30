@@ -96,6 +96,11 @@ export async function openProfileModal(userId) {
 
     el('profile-popup-content').replaceChildren(...(adminBadge ? [adminBadge, content] : [content]));
     updateNormSummary();
+
+    // Почта — это адрес входа: меняет её только сам сотрудник (Firebase требует
+    // подтвердить текущий пароль). В чужом профиле поле оставляем только для чтения.
+    if (!isOwnProfile) lockEmailField();
+
     popup.classList.add('popup_opened');
 
     // Чтобы переименовать было быстро: сразу ставим курсор в «Фамилия»,
@@ -204,6 +209,15 @@ function updateNormSummary() {
 // --- смена почты входа прямо в профиле ---
 // Поле «Почта» — это та же почта, что и для входа. Firebase требует подтвердить
 // личность, поэтому текущий пароль спрашиваем один раз — при сохранении.
+
+// «Почта» — адрес входа, поэтому в чужом профиле она только для чтения
+function lockEmailField() {
+    const input = el('profile-popup-content').querySelector('.pf-field[data-field="email"] input');
+    if (!input) return;
+
+    input.disabled = true;
+    input.title = 'Почту меняет сам сотрудник — это адрес для входа';
+}
 
 function resetEmailConfirm() {
     pendingEmail = '';

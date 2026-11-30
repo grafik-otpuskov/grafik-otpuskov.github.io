@@ -235,11 +235,6 @@ export async function signIn(email, password) {
         return { ok: false, reason: 'no-access' };
     }
 
-    // Почта в документе доступа должна совпадать с адресом аккаунта
-    if ((access.email || '').toLowerCase() !== (credential.user.email || '').toLowerCase()) {
-        await syncAccessEmail(uid, credential.user.email);
-    }
-
     saveAuthSession({
         uid,
         employeeId: access.employeeId || '',
@@ -316,12 +311,6 @@ export async function restoreAuthSession() {
                 await signOutNow();
                 resolve(null);
                 return;
-            }
-
-            // Почта в документе доступа должна совпадать с адресом аккаунта
-            // (например, после подтверждения смены почты по письму)
-            if ((access.email || '').toLowerCase() !== (user.email || '').toLowerCase()) {
-                await syncAccessEmail(user.uid, user.email);
             }
 
             saveAuthSession({
@@ -485,13 +474,25 @@ export async function setEmployeeRole(employeeId, role) {
     return { ok: true, uid };
 }
 
-// Пароль меняет сам сотрудник — администратор только отправляет письмо
-export async function sendResetForEmployee(employeeId) {
+// Пароль меняет сам сотрудник — администратор только отправляет письмо.
+// Почту берём из карточки профиля (там её ведёт сам сотрудник), а документ
+// доступа — только запасной вариант, если карточки ещё нет.
+export async function sendResetForEmployee(employeeId, year) {
     const uid = await findAccessKeyByEmployee(employeeId);
     if (!uid) return { ok: false, reason: 'no-account' };
 
+    let cardEmail = '';
+    if (year) {
+        try {
+            const snap = await window.firestore.getDoc(docRef('vacationData_v2', String(year), 'users', employeeId));
+            cardEmail = snap.exists() ? (((snap.data() || {}).profile || {}).email || '') : '';
+        } catch (error) {
+            console.warn('[auth] не удалось прочитать почту из карточки:', error);
+        }
+    }
+
     const record = await readAccessByUid(uid);
-    const email = record && record.email;
+    const email = cardEmail || (record && record.email) || '';
     if (!email) return { ok: false, reason: 'no-email' };
 
     await requestPasswordReset(email);
