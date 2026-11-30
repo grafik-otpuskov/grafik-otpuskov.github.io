@@ -312,7 +312,7 @@ async function unbindUser(user) {
     if (!confirm(`Отвязать аккаунт «${user.name}» от карточки?\n\nЧеловек сможет привязаться заново (к своей или к другой карточке).`)) return;
 
     try {
-        await detachEmployeeFromAccount(user.id);
+        await detachEmployeeFromAccount(user.id, state.year);
         delete accessByEmployee[user.id];
         renderUsers();
         showNoticeLong(`Аккаунт «${user.name}» отвязан от карточки`);

@@ -860,7 +860,7 @@ async function openSelfStep() {
             currentYear = mainYear;
             selfCandidates = found
                 .filter(item => item.year === mainYear)
-                .map(item => ({ id: item.id, name: item.name || '' }));
+                .map(item => ({ id: item.id, name: item.name || '', claimedBy: item.claimedBy || '' }));
 
             if (selfCandidates.length > 0) break;
         } catch (error) {
@@ -944,6 +944,23 @@ async function pickSelf(candidate) {
     }
 
     try {
+        // Занимаем карточку: метку claimedBy поставить можно только один раз,
+        // это проверяют правила Firestore — второй аккаунт занятую карточку не возьмёт
+        const uid = window.auth && window.auth.currentUser ? window.auth.currentUser.uid : '';
+        if (uid) {
+            try {
+                await window.firestore.setDoc(
+                    window.firestore.doc(window.db, 'vacationData_v2', String(currentYear), 'users', candidate.id),
+                    { claimedBy: uid },
+                    { merge: true }
+                );
+            } catch (claimError) {
+                console.error('[login] карточка занята:', claimError);
+                showError(errorNode, 'Эта карточка уже привязана к другому аккаунту. Обратитесь к администратору.');
+                return;
+            }
+        }
+
         const result = await attachEmployeeToSelf(candidate.id);
         if (!result.ok) {
             showError(errorNode, 'Не удалось привязать карточку, попробуйте ещё раз');

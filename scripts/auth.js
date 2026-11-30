@@ -449,17 +449,28 @@ export async function attachEmployeeToSelf(employeeId) {
 }
 
 // Отвязка карточки от аккаунта (администратор): снимаем привязку у ВСЕХ аккаунтов,
-// которые на неё ссылаются, — иначе в панели снова видно привязку
-export async function detachEmployeeFromAccount(employeeId) {
+// которые на неё ссылаются, и освобождаем саму карточку (метка claimedBy)
+export async function detachEmployeeFromAccount(employeeId, year) {
     if (!employeeId) return { ok: false, reason: 'no-account' };
 
     const records = await listAccessRecords();
     const uids = Object.keys(records).filter(uid => (records[uid] || {}).employeeId === employeeId);
 
-    if (uids.length === 0) return { ok: false, reason: 'no-account' };
-
     for (const uid of uids) {
         await window.firestore.setDoc(docRef(ACCESS_COLLECTION, uid), { employeeId: '' }, { merge: true });
+    }
+
+    // Освобождаем карточку, чтобы она снова появилась в списке привязки
+    if (year) {
+        try {
+            await window.firestore.setDoc(
+                docRef('vacationData_v2', String(year), 'users', employeeId),
+                { claimedBy: null },
+                { merge: true }
+            );
+        } catch (error) {
+            console.warn('[auth] не удалось снять метку карточки:', error);
+        }
     }
 
     return { ok: true, count: uids.length };
