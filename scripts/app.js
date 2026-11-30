@@ -7,7 +7,7 @@ import { initGroupsUI } from './groups.js';
 import { renderUserCard, scheduleSave, getGroupEyeState } from './user-card.js';
 import { updateCalendarVacations as renderCalendarVacations } from './calendar-grid.js';
 import { getIconEye, getIconEyeOff, canReorder } from './utils.js';
-import { clearSession, getCurrentUserId, isAdmin, isAuthenticated, loadAdminIds } from './auth.js';
+import { clearSession, getCurrentUserId, isAdmin, isAuthenticated, loadAdminIds, restoreAuthSession } from './auth.js';
 import { isGroupHidden, isUserHidden, setUserHidden, toggleGroupHidden, isGroupCollapsed, setGroupCollapsed, toggleGroupCollapsed, getPersonalOrder, setPersonalOrder, applyFirstRunCollapsedGroups } from './view-prefs.js';
 import { initProfileModal, openProfileModal } from './profile-modal.js';
 import { updateUserChip, initUserChip } from './user-chip.js';
@@ -639,7 +639,7 @@ function applyAccessRules() {
 applyAccessRules();
 
 // Без авторизации приложение не инициализируем (index.html уже уводит на login.html)
-if (isAuthenticated()) {
+function bootApp() {
     ensureUngroupedGroup().then(() => {
         initUserChip();
         initProfileModal();
@@ -656,5 +656,19 @@ if (isAuthenticated()) {
             updateUserChip();
             requestRender();
         });
+    });
+}
+
+// Вход восстанавливается сам: Firebase помнит сессию браузера, поэтому пароль
+// спрашиваем только после «Выйти» или в другом браузере
+if (isAuthenticated()) {
+    bootApp();
+} else {
+    restoreAuthSession().then(session => {
+        if (session) {
+            bootApp();
+        } else {
+            window.location.replace('login.html');
+        }
     });
 }
