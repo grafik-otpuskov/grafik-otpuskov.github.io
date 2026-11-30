@@ -549,7 +549,7 @@ function describeAuthError(reason) {
         case 'auth/network-request-failed':
             return 'Нет связи с сервером. Проверьте интернет';
         case 'auth/operation-not-allowed':
-            return 'В Firebase не включён вход по почте — сообщите администратору';
+            return 'Вход по почте сейчас выключен — сообщите администратору';
         case 'no-access':
             return 'Аккаунт есть, но доступ к графику не выдан. Обратитесь к администратору';
         case 'access-write-failed':
@@ -557,7 +557,7 @@ function describeAuthError(reason) {
         case 'auth/email-already-in-use':
             return 'Такая почта уже зарегистрирована — войдите или сбросьте пароль письмом';
         case 'auth/weak-password':
-            return 'Пароль слишком простой: минимум 6 символов';
+            return 'Пароль должен быть не короче 6 символов';
         default:
             return 'Не удалось выполнить вход. Попробуйте ещё раз';
     }
@@ -728,7 +728,7 @@ el('signup-submit').addEventListener('click', async () => {
         return;
     }
     if (password.length < 6) {
-        showError(errorNode, 'Пароль Firebase требует минимум 6 символов');
+        showError(errorNode, 'Пароль должен быть не короче 6 символов');
         return;
     }
     if (password !== password2) {
