@@ -652,3 +652,10 @@ export function isKnownAdmin(userId) {
     if (!adminIds || !userId) return false;
     return adminIds.has(userId);
 }
+
+// Значок администратора в списке нужен всем, но список доступов читают только
+// администраторы. Поэтому роль дублируется на саму карточку (поле isAdmin).
+export function isAdminCard(user) {
+    if (!user) return false;
+    return user.isAdmin === true || isKnownAdmin(user.id);
+}

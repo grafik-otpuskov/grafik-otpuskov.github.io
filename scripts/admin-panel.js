@@ -164,6 +164,7 @@ async function loadData() {
 
     access = await listAccessRecords();
     buildAccessMap();
+    await syncAdminFlags();
     await backfillClaims();
     await applyPlannedRoles();
 }
@@ -243,6 +244,34 @@ function clearPlannedRole(employeeId) {
         { plannedRole: null },
         { merge: true }
     );
+}
+
+// Признак администратора дублируем на карточку: тогда значок ★ в списке видят все,
+// а не только администраторы (список доступов читают только они)
+async function setAdminFlag(employeeId, isAdminValue) {
+    const value = !!isAdminValue;
+
+    try {
+        await window.firestore.setDoc(
+            window.firestore.doc(window.db, 'vacationData_v2', String(state.year), 'users', employeeId),
+            { isAdmin: value },
+            { merge: true }
+        );
+        return true;
+    } catch (error) {
+        console.warn('[admin] не удалось обновить признак администратора:', error);
+        return false;
+    }
+}
+
+// Разовый догон: у карточек, заведённых раньше, поля isAdmin ещё нет
+async function syncAdminFlags() {
+    for (const user of users) {
+        const shouldBeAdmin = roleOf(user.id) === ROLES.ADMIN;
+        if (Boolean(user.isAdmin) === shouldBeAdmin) continue;
+
+        if (await setAdminFlag(user.id, shouldBeAdmin)) user.isAdmin = shouldBeAdmin;
+    }
 }
 
 // Карточки, привязанные ДО появления защиты, не имеют метки владельца.
@@ -605,6 +634,9 @@ async function changeRole(user, role) {
             account.role = nextRole;
             delete user.plannedRole;
 
+            user.isAdmin = nextRole === ROLES.ADMIN;
+            await setAdminFlag(user.id, user.isAdmin);
+
             showNoticeLong(`Роль «${user.name}»: ${ROLE_LABELS[nextRole]}`);
             renderUsers();
             return;
@@ -617,6 +649,9 @@ async function changeRole(user, role) {
             { plannedRole: value },
             { merge: true }
         );
+
+        user.isAdmin = nextRole === ROLES.ADMIN;
+        await setAdminFlag(user.id, user.isAdmin);
 
         if (value) {
             user.plannedRole = value;

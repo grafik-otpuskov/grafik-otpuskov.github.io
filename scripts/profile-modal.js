@@ -4,7 +4,7 @@ import { state, stateEvents } from './state.js';
 import { loadDictionaries } from './dictionaries.js';
 import { PROFILE_FIELDS, PROFILE_SECTIONS, getProfile, getEntitlement, isParentalLeave, toTemplateDate, sanitizeProfile, validateProfile, hasProfileErrors, composeFullName } from './profile.js';
 import { createProfileForm } from './profile-form.js';
-import { canEditUser, getCurrentUserId, clearSession, isAdmin, isKnownAdmin, changeLoginEmail } from './auth.js';
+import { canEditUser, getCurrentUserId, clearSession, isAdmin, isAdminCard, changeLoginEmail } from './auth.js';
 import { logEvent } from './log.js';
 import { showNoticeLong } from './notice.js';
 import { renderAdminPanel, closeColumnMenu } from './admin-panel.js';
@@ -92,9 +92,9 @@ export async function openProfileModal(userId, options = {}) {
         ? 'Новый сотрудник'
         : (isOwnProfile
             ? 'Мой профиль'
-            : (currentUser.name ? `${currentUser.name}${isKnownAdmin(currentUser.id) ? ' — администратор' : ''}` : 'Профиль сотрудника'));
+            : (currentUser.name ? `${currentUser.name}${isAdminCard(currentUser) ? ' — администратор' : ''}` : 'Профиль сотрудника'));
 
-    const adminBadge = (!newCardDraft && isKnownAdmin(currentUser.id)) ? buildAdminBadge() : null;
+    const adminBadge = (!newCardDraft && isAdminCard(currentUser)) ? buildAdminBadge() : null;
 
     const content = editable
         ? createFormElement(currentUser)
