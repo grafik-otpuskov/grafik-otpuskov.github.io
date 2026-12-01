@@ -3,6 +3,7 @@ import { state, stateEvents, addGroup, updateGroup, deleteGroup, getAvailableYea
 import { getIconEdit, getIconTrash } from './utils.js';
 import { isAdmin } from './auth.js';
 import { logEvent } from './log.js';
+import { updateCalendarVacations } from './calendar-grid.js';
 import { isGroupHidden, setGroupHidden, isGroupCollapsed, setGroupCollapsed, getOverlapScope, setOverlapScope, isUserHidden, setUserHidden } from './view-prefs.js';
 
 // 1 группа / 2 группы / 5 групп — для понятных подписей
@@ -215,6 +216,10 @@ export function initGroupsUI() {
 
             item.querySelector('.toggle-group-visible').addEventListener('change', (e) => {
                 setGroupHidden(group.id, !e.target.checked);
+                // Скрытие/показ группы должно сразу отражаться на календаре:
+                // statechange перерисовывает только панель слева, а точки отпусков
+                // на календаре обновляются отдельно.
+                updateCalendarVacations();
                 stateEvents.dispatchEvent(new Event('statechange'));
             });
 
