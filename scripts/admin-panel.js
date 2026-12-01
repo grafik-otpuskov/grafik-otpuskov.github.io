@@ -355,15 +355,15 @@ async function setAdminFlag(employeeId, isAdminValue) {
     }
 }
 
-// Разовый догон: у карточек, заведённых раньше, поля isAdmin ещё нет
+// Разовый догон: у карточек, заведённых раньше, признака админа ещё нет.
+// Флаг только ДОБАВЛЯЕМ: снимает его явное действие администратора (смена роли),
+// иначе назначение, которое ждёт привязки к аккаунту, терялось бы при загрузке
 async function syncAdminFlags() {
     for (const user of users) {
-        // Признак администратора отражает намерение: либо роль в аккаунте, либо
-        // назначение, которое ещё ждёт привязки к карточке
         const shouldBeAdmin = roleOf(user.id) === ROLES.ADMIN || user.plannedRole === ROLES.ADMIN;
-        if (Boolean(user.isAdmin) === shouldBeAdmin) continue;
+        if (!shouldBeAdmin || user.isAdmin === true) continue;
 
-        if (await setAdminFlag(user.id, shouldBeAdmin)) user.isAdmin = shouldBeAdmin;
+        if (await setAdminFlag(user.id, true)) user.isAdmin = true;
     }
 }
 
