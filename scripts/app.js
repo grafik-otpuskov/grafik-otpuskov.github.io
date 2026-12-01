@@ -94,6 +94,14 @@ function resetSearch() {
 function requestRender() {
     usersContainer.replaceChildren();
 
+    // Данные ещё не пришли: показываем это честно, иначе пустой список выглядит
+    // как «сотрудников нет» и непонятно, что делать (раньше спасала перезагрузка)
+    if (state.loading && (state.users || []).length === 0) {
+        usersContainer.innerHTML = '<div class="side-loading">Загружаем сотрудников…</div>';
+        updateSearchInfo(0);
+        return;
+    }
+
 // При активном фильтре по месяцу показываем только тех, у кого отпуск в этом месяце
     const filterActive = isViewMonthActive();
 

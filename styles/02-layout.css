@@ -216,6 +216,13 @@
 }
 
 /* --- Поиск по сотрудникам --- */
+/* Пока данные не загрузились: пустой список не должен выглядеть как «сотрудников нет» */
+.side-loading {
+    padding: 12px 4px;
+    font-size: 13px;
+    color: var(--text-muted);
+}
+
 .side-search {
     position: relative;
     display: flex;

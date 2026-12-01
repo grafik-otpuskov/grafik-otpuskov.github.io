@@ -171,6 +171,14 @@ async function startSubscription(year) {
 
     await window.firebaseReady;
 
+    // Свежий токен обязателен: без него первые запросы уходят как неавторизованные,
+    // правила отдают пустые данные, и список появляется только после перезагрузки
+    try {
+        if (window.auth && window.auth.currentUser) await window.auth.currentUser.getIdToken(true);
+    } catch (error) {
+        console.warn('[state] не удалось обновить токен перед загрузкой данных:', error);
+    }
+
     state.year = year;
     state.loading = true;
     state.users = [];
@@ -196,12 +204,16 @@ async function startSubscription(year) {
             return;
         }
 
+        retryCount = 0;
         applyRemoteUsers(users);
     }, (error) => {
         console.error("[state] Ошибка синхронизации пользователей:", error);
         state.error = error.message;
         state.loading = false;
         emitChange();
+
+        // Разовый сбой сети или токена не должен требовать перезагрузки страницы
+        retrySubscription(year);
     });
 
     state._unsubscribeGroups = onSnapshot(query(groupsCollection(year)), (snapshot) => {
@@ -230,7 +242,24 @@ async function startSubscription(year) {
         emitChange();
     }, (error) => {
         console.error("[state] Ошибка синхронизации групп:", error);
+        retrySubscription(year);
     });
+}
+
+// Повторная загрузка при разовом сбое: подписка пересоздаётся с новым токеном
+let retryCount = 0;
+let retryTimer = null;
+
+function retrySubscription(year) {
+    if (retryCount >= 2) return;
+
+    retryCount += 1;
+    clearTimeout(retryTimer);
+
+    retryTimer = setTimeout(() => {
+        console.info(`[state] повторная загрузка данных, попытка ${retryCount}`);
+        startSubscription(year);
+    }, 1500 * retryCount);
 }
 
 export async function initState() {
