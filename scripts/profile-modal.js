@@ -57,9 +57,12 @@ export async function openProfileModal(userId, options = {}) {
 
     el('profile-norm').textContent = '';
 
-    // Администратор открывает администрирование из своей карточки — и когда карточки
-    // нет (вход «Администратор»), и когда он привязан к сотруднику
-    const showAdminPanel = isAdmin() && (!userId || userId === getCurrentUserId());
+    // Панель администрирования: у входа «Администратор» (без своей карточки) — сразу,
+    // у админа со своей карточкой — по кнопке в подвале профиля, а не вместо профиля
+    const showAdminPanel = isAdmin() && (options.admin === true || (!userId && !getCurrentUserId()));
+
+    const oldAdminButton = el('profile-admin-open');
+    if (oldAdminButton) oldAdminButton.remove();
 
     resetEmailConfirm();
 
@@ -106,6 +109,9 @@ export async function openProfileModal(userId, options = {}) {
     // Почта — это адрес входа: меняет её только сам сотрудник (Firebase требует
     // подтвердить текущий пароль). В чужом профиле поле оставляем только для чтения.
     if (!isOwnProfile) lockEmailField();
+
+    // Админу со своей карточкой панель доступна кнопкой из подвала профиля
+    if (isAdmin()) addAdminButton();
 
     popup.classList.add('popup_opened');
 
@@ -217,6 +223,22 @@ function updateNormSummary() {
 // --- смена почты входа прямо в профиле ---
 // Поле «Почта» — это та же почта, что и для входа. Firebase требует подтвердить
 // личность, поэтому текущий пароль спрашиваем один раз — при сохранении.
+
+// Кнопка «Администрирование» для админа со своей карточкой: профиль остаётся профилем,
+// а панель открывается отдельной кнопкой в подвале окна
+function addAdminButton() {
+    const actions = el('profile-popup').querySelector('.popup__actions');
+    if (!actions || el('profile-admin-open')) return;
+
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'btn btn_small';
+    button.id = 'profile-admin-open';
+    button.textContent = 'Администрирование';
+    button.addEventListener('click', () => openProfileModal('', { admin: true }));
+
+    actions.prepend(button);
+}
 
 // «Почта» — адрес входа, поэтому в чужом профиле она только для чтения
 function lockEmailField() {
