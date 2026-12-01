@@ -291,38 +291,33 @@ async function applyRoleToUser(user, role) {
 // Роль, назначенную заранее (до получения доступа), применяем, как только появился
 // аккаунт. Пишем прямо в найденный документ доступа — тогда роль применится и когда
 // связь employeeId не успела оформиться (человек пропустил привязку карточки).
-// Приводим роли аккаунтов в соответствие с карточками. «Намерение» администратора
-// живёт на карточке: plannedRole («назначено заранее») или признак isAdmin. Если
-// человек привязался к карточке позже, роль доедет до его аккаунта при следующей
-// проверке: загрузка приложения админа, открытие панели, кнопка «Применить роли».
+// Роль, назначенную заранее (человеку ещё без аккаунта), применяем, как только он
+// получил доступ. Смотрим ТОЛЬКО plannedRole: признак «★» на карточке для этого не
+// годится — он живёт в интерфейсе и спорил бы с ручной сменой роли (роль «отскакивала»).
 async function applyPlannedRoles() {
     for (const user of users) {
-        const intended = user.plannedRole || (user.isAdmin === true ? ROLES.ADMIN : '');
-        if (!intended) continue;
+        const planned = user.plannedRole;
+        if (!planned) continue;
 
         const account = findAccountForUser(user);
 
         if (!account) {
-            if (user.plannedRole === ROLES.USER) delete user.plannedRole;
-            else console.info(`[admin] роль «${intended}» для «${user.name}» ждёт: аккаунт ещё не найден`);
+            // Обычную роль хранить смысла нет — она и так по умолчанию
+            if (planned === ROLES.USER) delete user.plannedRole;
+            else console.info(`[admin] роль «${planned}» для «${user.name}» ждёт: аккаунт ещё не найден`);
             continue;
         }
 
-        if (account.role === intended) {
-            if (user.plannedRole) {
-                await clearPlannedRole(user.id);
-                delete user.plannedRole;
-            }
+        if (account.role === planned) {
+            await clearPlannedRole(user.id);
+            delete user.plannedRole;
             continue;
         }
 
         try {
-            await applyRoleToUser(user, intended);
-
-            if (user.plannedRole) {
-                await clearPlannedRole(user.id);
-                delete user.plannedRole;
-            }
+            await applyRoleToUser(user, planned);
+            await clearPlannedRole(user.id);
+            delete user.plannedRole;
         } catch (error) {
             console.warn('[admin] не удалось применить назначенную роль:', error);
         }
