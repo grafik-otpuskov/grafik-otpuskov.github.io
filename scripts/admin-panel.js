@@ -210,31 +210,39 @@ export function watchPlannedRoles() {
 // 1) привязка карточки (employeeId в документе доступа), 2) метка владельца
 // карточки, 3) совпадение ФИО — на случай, когда человек ещё не привязался.
 function findAccountForUser(user) {
-    const byEmployee = accountOf(user.id);
-    if (byEmployee) return byEmployee;
-
     const records = Object.keys(access).map(uid => ({ uid, ...(access[uid] || {}) }));
     const keyOf = (value) => String(value || '').trim().toLowerCase().split(/\s+/).filter(Boolean).sort().join(' ');
 
+    // Среди подходящих аккаунтов предпочитаем тот, что не привязан к другой карточке:
+    // иначе можно случайно выдать роль не тому (например, тестовому аккаунту)
+    const pick = (list) => (list || []).find(record => !record.employeeId || record.employeeId === user.id) || (list || [])[0] || null;
+
+    // 1) Метка владельца карточки — самый точный признак: её ставит тот, кто занял карточку
     if (user.claimedBy) {
         const claimed = records.find(record => record.uid === user.claimedBy);
         if (claimed) return { uid: claimed.uid, role: claimed.role || ROLES.USER };
     }
 
+    // 2) Привязка карточки в документе доступа
+    const byEmployee = accountOf(user.id);
+    if (byEmployee) return byEmployee;
+
+    // 3) Почта (она есть и в карточке, и в аккаунте)
     const cardEmail = String((user.profile || {}).email || '').trim().toLowerCase();
 
     if (cardEmail) {
-        const byEmail = records.find(record => String(record.email || '').trim().toLowerCase() === cardEmail);
+        const byEmail = pick(records.filter(record => String(record.email || '').trim().toLowerCase() === cardEmail));
         if (byEmail) return { uid: byEmail.uid, role: byEmail.role || ROLES.USER };
     }
 
+    // 4) Совпадение ФИО
     const wanted = keyOf(user.name);
 
     if (wanted) {
-        const byName = records.find(record => {
+        const byName = pick(records.filter(record => {
             const candidate = keyOf(record.name);
             return candidate && (candidate === wanted || candidate.includes(wanted) || wanted.includes(candidate));
-        });
+        }));
         if (byName) return { uid: byName.uid, role: byName.role || ROLES.USER };
     }
 
@@ -383,13 +391,22 @@ function matchesQuery(user, query) {
     return haystack.includes(query);
 }
 
-// Подсказка у выбора роли: если роль назначена заранее, а аккаунта ещё нет,
-// администратор должен видеть, что она пока не применена
+// Подсказка у выбора роли: видно, к какому аккаунту применится роль
+// (роль, почта, и предупреждение, если аккаунт привязан к другой карточке)
 function pendingRoleHint(user) {
-    if (accountOf(user.id)) return '';
-    if (!user.plannedRole && !user.isAdmin) return '';
+    const account = findAccountForUser(user);
 
-    return ' title="Роль назначена заранее: применится, когда человек получит доступ, или нажмите «Применить роли»"';
+    if (!account) {
+        return ' title="Аккаунт для этой карточки не найден: роль применится, когда человек получит доступ"';
+    }
+
+    const record = access[account.uid] || {};
+    const email = record.email || 'почта не указана';
+    const mismatch = record.employeeId && record.employeeId !== user.id
+        ? ' · аккаунт привязан к другой карточке'
+        : '';
+
+    return ` title="Аккаунт найден: ${account.role || 'user'} · ${email}${mismatch}"`;
 }
 
 function rowHtml(user) {
