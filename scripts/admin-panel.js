@@ -241,6 +241,44 @@ function findAccountForUser(user) {
     return null;
 }
 
+// Применяем роль к аккаунту сотрудника: пишем в документ доступа, обновляем карту
+// «сотрудник → аккаунт» (иначе таблица покажет роль из связи employeeId, которой
+// может не быть) и восстанавливаем саму связь, если она ищется по метке владельца.
+// Возвращает false, если аккаунт не найден.
+async function applyRoleToUser(user, role) {
+    const account = findAccountForUser(user);
+    if (!account) return false;
+
+    await window.firestore.setDoc(
+        window.firestore.doc(window.db, 'access', account.uid),
+        { role },
+        { merge: true }
+    );
+
+    access[account.uid] = { ...(access[account.uid] || {}), role };
+    account.role = role;
+    accessByEmployee[user.id] = { uid: account.uid, role };
+
+    const linked = Object.keys(access).some(uid => (access[uid] || {}).employeeId === user.id);
+
+    // Метка владельца — точная связь (в ней uid того, кто занял карточку): если связи
+    // не было, восстанавливаем её, чтобы профиль и карточка в сессии сотрудника сошлись
+    if (!linked && user.claimedBy === account.uid) {
+        try {
+            await window.firestore.setDoc(
+                window.firestore.doc(window.db, 'access', account.uid),
+                { employeeId: user.id },
+                { merge: true }
+            );
+            access[account.uid] = { ...(access[account.uid] || {}), employeeId: user.id };
+        } catch (error) {
+            console.warn('[admin] не удалось восстановить привязку карточки:', error);
+        }
+    }
+
+    return true;
+}
+
 // Роль, назначенную заранее (до получения доступа), применяем, как только появился
 // аккаунт. Пишем прямо в найденный документ доступа — тогда роль применится и когда
 // связь employeeId не успела оформиться (человек пропустил привязку карточки).
@@ -265,16 +303,10 @@ async function applyPlannedRoles() {
         }
 
         try {
-            await window.firestore.setDoc(
-                window.firestore.doc(window.db, 'access', account.uid),
-                { role: planned },
-                { merge: true }
-            );
-
-            access[account.uid] = { ...(access[account.uid] || {}), role: planned };
-            account.role = planned;
-            await clearPlannedRole(user.id);
+            await applyRoleToUser(user, planned);
             delete user.plannedRole;
+            user.isAdmin = planned === ROLES.ADMIN;
+            await clearPlannedRole(user.id);
         } catch (error) {
             console.warn('[admin] не удалось применить заранее назначенную роль:', error);
         }
@@ -683,14 +715,7 @@ async function changeRole(user, role) {
         const account = findAccountForUser(user);
 
         if (account) {
-            await window.firestore.setDoc(
-                window.firestore.doc(window.db, 'access', account.uid),
-                { role: nextRole },
-                { merge: true }
-            );
-
-            access[account.uid] = { ...(access[account.uid] || {}), role: nextRole };
-            account.role = nextRole;
+            await applyRoleToUser(user, nextRole);
             delete user.plannedRole;
 
             user.isAdmin = nextRole === ROLES.ADMIN;
