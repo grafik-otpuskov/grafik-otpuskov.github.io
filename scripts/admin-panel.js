@@ -11,6 +11,7 @@ import {
     deleteAccessByEmployee, detachEmployeeFromAccount, setInviteCode, getInviteHash
 } from './auth.js';
 import { showNoticeLong } from './notice.js';
+import { logEvent } from './log.js';
 
 // Роли ограничили двумя: сотрудник и администратор
 const ROLE_OPTIONS = [ROLES.USER, ROLES.ADMIN];
@@ -514,6 +515,82 @@ function renderUsers() {
     if (filtersResetButton) filtersResetButton.hidden = !(hasActiveFilters() || !!query);
 }
 
+// --- доступы (аккаунты) ---
+
+// Список аккаунтов: видно, какая почта с какой карточкой связана и с какой ролью.
+// Нужен, чтобы вычищать лишние (тестовые) доступы, которые мешают назначению роли.
+function renderAccounts() {
+    const node = document.getElementById('admin-accounts');
+    if (!node) return;
+
+    const rows = Object.keys(access)
+        .map(uid => ({ uid, ...(access[uid] || {}) }))
+        .sort((a, b) => String(a.email || '').localeCompare(String(b.email || ''), 'ru'));
+
+    if (rows.length === 0) {
+        node.innerHTML = '<div class="admin-panel__hint">Аккаунтов нет</div>';
+        return;
+    }
+
+    node.innerHTML = `
+        <table class="admin-table">
+            <thead>
+                <tr><th>Почта</th><th>Имя</th><th>Роль</th><th>Карточка</th><th></th></tr>
+            </thead>
+            <tbody>
+                ${rows.map(record => {
+                    const employee = record.employeeId ? users.find(user => user.id === record.employeeId) : null;
+                    const card = employee
+                        ? employee.name
+                        : (record.employeeId ? '(карточка не найдена)' : '—');
+
+                    return `<tr>
+                        <td>${escapeHtml(record.email || '—')}</td>
+                        <td>${escapeHtml(record.name || '—')}</td>
+                        <td>${escapeHtml(ROLE_LABELS[record.role] || record.role || '—')}</td>
+                        <td>${escapeHtml(card)}</td>
+                        <td class="admin-table__actions">
+                            <button type="button" class="btn btn_small admin-table__delete"
+                                id="account-delete-${escapeHtml(record.uid)}">Удалить доступ</button>
+                        </td>
+                    </tr>`;
+                }).join('')}
+            </tbody>
+        </table>
+    `;
+
+    rows.forEach(record => {
+        const button = document.getElementById(`account-delete-${record.uid}`);
+        if (button) button.addEventListener('click', () => removeAccount(record));
+    });
+}
+
+// Удаляем лишний доступ: вход по этой почте пропадёт, данные графика не трогаем
+async function removeAccount(record) {
+    const title = record.email || record.name || record.uid;
+    if (!confirm(`Удалить доступ для «${title}»?\n\nВход по этой почте пропадёт. Карточки и отпуска останутся.`)) return;
+
+    try {
+        await window.firestore.deleteDoc(window.firestore.doc(window.db, 'access', record.uid));
+
+        delete access[record.uid];
+        buildAccessMap();
+        renderUsers();
+        renderAccounts();
+
+        showNoticeLong(`Доступ удалён: ${title}`);
+        logEvent({
+            action: 'access.delete',
+            level: 'warn',
+            message: `Удалил доступ: ${title}`,
+            details: { email: record.email || '', name: record.name || '', role: record.role || '' }
+        });
+    } catch (error) {
+        console.error('[admin] не удалось удалить доступ:', error);
+        setStatus(`Не удалось удалить доступ: ${error.message}`, true);
+    }
+}
+
 // --- выпадающий фильтр в заголовке столбца (как в Excel) ---
 
 let menuNode = null;
@@ -849,6 +926,14 @@ function buildPanelHtml() {
             </div>
 
             <div class="admin-panel__section">
+                <div class="admin-panel__title">Доступы (аккаунты)</div>
+                <div class="admin-panel__hint">Все аккаунты, которые могут войти: почта, имя, роль и к какой
+                    карточке привязан. Лишние (например, тестовые) доступы можно удалить — вход по этой почте
+                    пропадёт, а карточки и отпуска останутся.</div>
+                <div class="admin-panel__table" id="admin-accounts"></div>
+            </div>
+
+            <div class="admin-panel__section">
                 <div class="admin-panel__title">Код приглашения</div>
 
                 <div class="admin-pass">
@@ -888,6 +973,7 @@ export async function renderAdminPanel(container) {
         try {
             await loadData();
             renderUsers();
+            renderAccounts();
             setStatus('Назначенные роли применены, если аккаунты найдены. Проверьте роль в таблице');
         } catch (error) {
             console.error('[admin] не удалось применить роли:', error);
@@ -906,6 +992,7 @@ export async function renderAdminPanel(container) {
         await waitForState();
         await loadData();
         renderUsers();
+        renderAccounts();
     } catch (error) {
         console.error('[admin] не удалось загрузить данные:', error);
         setStatus(`Не удалось загрузить сотрудников: ${error.message}`, true);
