@@ -1,10 +1,8 @@
-// scripts/auth.js — вход, роли и права доступа
+// scripts/auth.js — вход, роли и права доступа.
 //
-// Этап A: роли живут в Firestore (коллекция access), проверка паролей — на клиенте.
-// Это разграничение прав и удобство, а не защита от недобросовестного пользователя
-// (клиентские проверки всегда можно обойти через DevTools).
-// Этап B: Firebase Auth + правила Firestore сделают то же самое по-настоящему —
-// тогда меняется только этот модуль, остальной код остаётся как есть.
+// Вход — через Firebase Auth (почта и пароль), роли живут в Firestore в коллекции
+// access (документ на uid аккаунта). Проверки прав в интерфейсе это удобство, а не
+// защита: по-настоящему данные закрывают правила Firestore.
 
 const SESSION_KEY = 'vacationAuth';
 const USER_ID_KEY = 'vacationUserId';
@@ -78,31 +76,6 @@ export function clearSession() {
 // --- пароли ---
 
 const textEncoder = new TextEncoder();
-const PBKDF2_ITERATIONS = 100000;
-
-const toBase64 = (bytes) => btoa(String.fromCharCode(...new Uint8Array(bytes)));
-const fromBase64 = (b64) => Uint8Array.from(atob(b64), ch => ch.charCodeAt(0));
-
-async function deriveHash(password, salt) {
-    const key = await crypto.subtle.importKey('raw', textEncoder.encode(password), 'PBKDF2', false, ['deriveBits']);
-    return crypto.subtle.deriveBits(
-        { name: 'PBKDF2', salt, iterations: PBKDF2_ITERATIONS, hash: 'SHA-256' },
-        key,
-        256
-    );
-}
-
-export async function makePasswordRecord(password) {
-    const salt = crypto.getRandomValues(new Uint8Array(16));
-    const hash = await deriveHash(password, salt);
-    return { salt: toBase64(salt), hash: toBase64(hash) };
-}
-
-export async function verifyPassword(password, record) {
-    if (!record || !record.salt || !record.hash) return false;
-    const hash = await deriveHash(password, fromBase64(record.salt));
-    return toBase64(hash) === record.hash;
-}
 
 // SHA-256 в hex — в таком виде хранится уже существующий общий пароль команды
 export async function sha256Hex(text) {
@@ -114,66 +87,7 @@ export async function sha256Hex(text) {
 
 const docRef = (...segments) => window.firestore.doc(window.db, ...segments);
 
-export async function verifyTeamPassword(password) {
-    const snap = await window.firestore.getDoc(docRef('auth', 'password'));
-    const expected = snap.exists() ? (snap.data().hash || '') : '';
-    if (!expected) return false;
-    return (await sha256Hex(password)) === expected;
-}
-
-export async function hasAdminPassword() {
-    const snap = await window.firestore.getDoc(docRef('auth', 'adminPassword'));
-    return snap.exists() && !!snap.data().hash;
-}
-
-// Пока отдельный админский пароль не задан, как запасной путь работает общий пароль команды,
-// чтобы можно было войти и назначить настоящий (меняется на странице админки).
-export async function verifyAdminPassword(password) {
-    const snap = await window.firestore.getDoc(docRef('auth', 'adminPassword'));
-    if (snap.exists() && snap.data().hash) return verifyPassword(password, snap.data());
-    return verifyTeamPassword(password);
-}
-
-export async function setAdminPassword(password) {
-    const record = await makePasswordRecord(password);
-    await window.firestore.setDoc(docRef('auth', 'adminPassword'), { ...record, updatedAt: Date.now() }, { merge: true });
-}
-
-// Общий пароль команды хранится как SHA-256 (так его проверяет verifyTeamPassword)
-export async function setTeamPassword(password) {
-    const hash = await sha256Hex(password);
-    await window.firestore.setDoc(docRef('auth', 'password'), { hash, updatedAt: Date.now() }, { merge: true });
-    return hash;
-}
-
 // --- доступы сотрудников ---
-
-export async function getAccessRecord(userId) {
-    const snap = await window.firestore.getDoc(docRef(ACCESS_COLLECTION, userId));
-    return snap.exists() ? snap.data() : null;
-}
-
-// password === null — меняем только имя/роль, пароль не трогаем
-export async function saveUserAccess(userId, name, password, role = ROLES.USER) {
-    const data = { name, role, updatedAt: Date.now() };
-
-    if (password) {
-        const record = await makePasswordRecord(password);
-        data.salt = record.salt;
-        data.hash = record.hash;
-    }
-
-    await window.firestore.setDoc(docRef(ACCESS_COLLECTION, userId), data, { merge: true });
-    return data;
-}
-
-// Сброс пароля: удаляем запись доступа (роль сохраняем отдельно) —
-// сотрудник задаст пароль заново при следующем входе.
-export async function resetUserPassword(userId, name, role = ROLES.USER) {
-    const ref = docRef(ACCESS_COLLECTION, userId);
-    await window.firestore.deleteDoc(ref);
-    await window.firestore.setDoc(ref, { name, role, updatedAt: Date.now() });
-}
 
 export async function listAccessRecords() {
     const snap = await window.firestore.getDocs(window.firestore.collection(window.db, ACCESS_COLLECTION));

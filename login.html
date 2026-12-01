@@ -50,11 +50,9 @@
                 <div class="login__notice" id="email-notice" hidden></div>
                 <button type="button" class="login__link login__link-small" id="email-reset">Забыли пароль?</button>
                 <button type="button" class="login__link" id="email-signup">Первый раз здесь? Получить доступ</button>
-                <!-- Технические ссылки скрыты: старый вход убран, служебный — только для разработки -->
+                <!-- Служебная ссылка: только для разработки (создать доступ первому админу) -->
                 <button type="button" class="login__link login__link-small" id="email-bootstrap" hidden>Служебный
                     вход</button>
-                <button type="button" class="login__link login__link-small" id="email-old-way" hidden>Старый вход (по коду
-                    команды)</button>
             </section>
 
             <!-- Регистрация: аккаунт Firebase Auth + код приглашения -->
@@ -90,72 +88,6 @@
                 <div class="login__error" id="self-error" hidden></div>
             </section>
 
-            <!-- Шаг 1: общий пароль команды -->
-            <section class="login__step" id="step-team" hidden>
-                <h2 class="login__step-title">Вход в систему</h2>
-                <p class="login__hint">Введите общий пароль команды</p>
-                <input type="password" class="login__input" id="team-password" placeholder="Пароль команды"
-                    autocomplete="current-password" />
-                <button type="button" class="btn btn_add login__submit" id="team-submit">Продолжить</button>
-                <div class="login__error" id="team-error" hidden></div>
-            </section>
-
-            <!-- Шаг 2: кто вы -->
-            <section class="login__step" id="step-user" hidden>
-                <h2 class="login__step-title">Кто вы?</h2>
-
-                <div class="login__last" id="login-last" hidden>
-                    <p class="login__hint">С прошлого раза:</p>
-                    <button type="button" class="btn btn_add login__submit login__resume" id="login-last-btn">
-                    <span class="login__resume-label">Продолжить как</span>
-                    <span class="login__resume-name" id="login-last-name"></span>
-                </button>
-                    <button type="button" class="login__link" id="login-other">Войти как другой сотрудник</button>
-                </div>
-
-                <div class="login__who" id="login-who">
-                    <p class="login__hint">Найдите себя в списке — по группам или поиском по имени</p>
-
-                    <div class="userselect">
-                        <input type="text" class="userselect__input" id="login-user-input"
-                            placeholder="Начните вводить имя..." autocomplete="off" />
-                        <button type="button" class="userselect__clear" id="login-user-clear" title="Очистить">✕</button>
-                        <div class="userselect__list" id="login-user-list"></div>
-                    </div>
-
-                    <div class="login__password" id="login-password-block" hidden>
-                        <p class="login__hint login__hint-small" id="login-password-hint"></p>
-                        <input type="password" class="login__input" id="login-password" placeholder="Пароль"
-                            autocomplete="off" />
-                        <input type="password" class="login__input" id="login-password2" placeholder="Повторите пароль"
-                            autocomplete="off" hidden />
-                    </div>
-
-                    <button type="button" class="btn btn_add login__submit" id="user-submit">Войти</button>
-                    <div class="login__error" id="user-error" hidden></div>
-                    <p class="login__hint login__hint-small">Забыли пароль? Обратитесь к администратору.</p>
-                    <button type="button" class="login__link" id="reg-start">Меня нет в списке — добавиться</button>
-                </div>
-
-                <!-- Новый сотрудник: создаёт себя и задаёт пароль -->
-                <div class="login__reg" id="reg-block" hidden>
-                    <p class="login__hint">Новый сотрудник: укажите фамилию и имя, придумайте пароль и выберите группу.</p>
-                    <div class="login__row">
-                        <input type="text" class="login__input" id="reg-last" placeholder="Фамилия *" autocomplete="off" />
-                        <input type="text" class="login__input" id="reg-first" placeholder="Имя *" autocomplete="off" />
-                    </div>
-                    <input type="text" class="login__input" id="reg-middle" placeholder="Отчество (если есть)" autocomplete="off" />
-                    <select class="login__input" id="reg-group"></select>
-                    <input type="password" class="login__input" id="reg-password" placeholder="Придумайте пароль" autocomplete="off" />
-                    <input type="password" class="login__input" id="reg-password2" placeholder="Повторите пароль" autocomplete="off" />
-                    <button type="button" class="btn btn_add login__submit" id="reg-submit">Создать и продолжить</button>
-                    <div class="login__error" id="reg-error" hidden></div>
-                    <button type="button" class="login__link" id="reg-cancel">← Назад</button>
-                </div>
-
-                <button type="button" class="login__link" id="to-admin">Войти как администратор</button>
-            </section>
-
             <!-- Шаг: профиль нового сотрудника -->
             <section class="login__step" id="step-profile" hidden>
                 <h2 class="login__step-title">Заполните профиль</h2>
@@ -171,16 +103,6 @@
                 </div>
             </section>
 
-            <!-- Шаг 3: администратор -->
-            <section class="login__step" id="step-admin" hidden>
-                <h2 class="login__step-title">Администратор</h2>
-                <p class="login__hint">Введите пароль администратора</p>
-                <input type="password" class="login__input" id="admin-password" placeholder="Пароль администратора"
-                    autocomplete="off" />
-                <button type="button" class="btn btn_add login__submit" id="admin-submit">Войти как администратор</button>
-                <div class="login__error" id="admin-error" hidden></div>
-                <button type="button" class="login__link" id="back-to-user">← Назад к выбору сотрудника</button>
-            </section>
         </div>
     </main>
 
