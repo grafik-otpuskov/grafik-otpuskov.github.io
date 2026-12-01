@@ -1,5 +1,5 @@
 // scripts/groups.js — настройки групп: личные переключатели всем, управление — админам
-import { state, stateEvents, addGroup, updateGroup, deleteGroup, getAvailableYears, readGroupsOfYear, createGroupIn } from './state.js';
+import { state, stateEvents, addGroup, updateGroup, deleteGroup, getAvailableYears, readGroupsOfYear, createGroupIn, readUsersOfYear } from './state.js';
 import { getIconEdit, getIconTrash } from './utils.js';
 import { isAdmin } from './auth.js';
 import { logEvent } from './log.js';
@@ -172,7 +172,12 @@ export function initGroupsUI() {
             copyGroupsBtn.textContent = `Скопировать группы из другого года`;
             copyGroupsBtn.addEventListener('click', renderCopyGroupsForm);
 
-            toolbar.append(massAssignBtn, copyGroupsBtn);
+            const moveUsersBtn = document.createElement('button');
+            moveUsersBtn.className = 'btn btn_small';
+            moveUsersBtn.textContent = 'Перенести сотрудников из другого года';
+            moveUsersBtn.addEventListener('click', renderTransferUsersForm);
+
+            toolbar.append(massAssignBtn, copyGroupsBtn, moveUsersBtn);
             content.appendChild(toolbar);
         }
 
@@ -416,6 +421,351 @@ export function initGroupsUI() {
         });
 
         resetNote('Нажмите «Проверить», чтобы увидеть, что добавится');
+    }
+
+    // Перенос сотрудников из другого года: карточки копируются с теми же ID,
+    // поэтому привязки аккаунтов начинают работать и в целевом году.
+    // Отпуска не переносим: они относятся к конкретному году.
+    function renderTransferUsersForm() {
+        content.innerHTML = '';
+        createBtn.style.display = 'none';
+
+        const allYears = getAvailableYears();
+        const sourceDefault = allYears.find(y => y !== state.year) || state.year;
+
+        const form = document.createElement('div');
+        form.style.cssText = 'display: flex; flex-direction: column; gap: 12px; background: var(--bg-main); padding: 12px; border-radius: 8px; border: 1px solid var(--border-color);';
+        form.innerHTML = `
+            <div style="font-size: 14px; font-weight: 600;">Перенести сотрудников из другого года</div>
+            <div style="font-size: 12px; color: var(--text-muted); line-height: 1.45;">
+                Копируются ФИО, данные профиля, цвет и привязка к аккаунту; группа подставляется,
+                если такая нашлась в целевом году. Отпуска не переносятся: они относятся к конкретному
+                году. Кто уже есть в целевом году, пропускается.
+            </div>
+            <div style="display: flex; gap: 8px;">
+                <label style="flex: 1; display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--text-muted);">
+                    Откуда
+                    <select id="move-source-select" class="year-select" style="width: 100%;">
+                        ${allYears.map(y => `<option value="${y}"${y === sourceDefault ? ' selected' : ''}>${y}</option>`).join('')}
+                    </select>
+                </label>
+                <label style="flex: 1; display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--text-muted);">
+                    Куда
+                    <select id="move-target-select" class="year-select" style="width: 100%;">
+                        ${allYears.map(y => `<option value="${y}"${y === state.year ? ' selected' : ''}>${y}</option>`).join('')}
+                    </select>
+                </label>
+            </div>
+            <label style="display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--text-primary); cursor: pointer;">
+                <input type="checkbox" id="move-with-groups" checked> Добавить их группы, если таких нет в целевом году
+            </label>
+            <div id="move-users" style="max-height: 200px; overflow: auto; border: 1px solid var(--border-color); border-radius: 8px; padding: 8px; background: var(--bg-card); font-size: 13px; color: var(--text-muted);">Загрузка списка…</div>
+            <div id="move-note" class="groups-mass-note">Отметьте сотрудников и нажмите «Проверить»</div>
+            <div style="display: flex; gap: 8px;">
+                <button type="button" id="btn-move-check" class="btn btn_small" style="flex: 1; margin-top: 0;">Проверить</button>
+                <button type="button" id="btn-move-run" class="btn btn_add" style="flex: 1;" disabled>Перенести</button>
+            </div>
+            <button type="button" id="btn-move-cancel" class="btn btn_small" style="margin-top: 0;">Отмена</button>
+        `;
+        content.appendChild(form);
+
+        const sourceSelect = form.querySelector('#move-source-select');
+        const targetSelect = form.querySelector('#move-target-select');
+        const withGroupsBox = form.querySelector('#move-with-groups');
+        const listEl = form.querySelector('#move-users');
+        const noteEl = form.querySelector('#move-note');
+        const runBtn = form.querySelector('#btn-move-run');
+
+        let sourceUsers = [];
+        let targetUsers = [];
+
+        const nameKey = (value) => String(value || '').trim().toLowerCase().replace(/\s+/g, ' ');
+
+        const noteError = (text) => {
+            noteEl.className = 'groups-mass-note groups-mass-note_error';
+            noteEl.textContent = text;
+            runBtn.disabled = true;
+        };
+
+        const readYears = async () => {
+            const sourceYear = Number(sourceSelect.value);
+            const targetYear = Number(targetSelect.value);
+
+            if (sourceYear === targetYear) {
+                noteError('Выберите разные годы: «откуда» и «куда»');
+                return false;
+            }
+
+            try {
+                sourceUsers = await readUsersOfYear(sourceYear);
+                targetUsers = await readUsersOfYear(targetYear);
+            } catch (err) {
+                console.error('[groups] не удалось прочитать сотрудников года:', err);
+                noteError('Не удалось прочитать сотрудников этого года');
+                return false;
+            }
+
+            return true;
+        };
+
+        // Список сотрудников источника: тех, кто уже есть в целевом году, только помечаем
+        const buildRows = () => {
+            const takenIds = new Set(targetUsers.map(user => user.id));
+            const takenNames = new Set(targetUsers.map(user => nameKey(user.name)).filter(Boolean));
+
+            listEl.replaceChildren();
+            let available = 0;
+
+            sourceUsers.filter(user => String(user.name || '').trim()).forEach(user => {
+                const exists = takenIds.has(user.id) || takenNames.has(nameKey(user.name));
+                if (!exists) available += 1;
+
+                const row = document.createElement('label');
+                row.style.cssText = 'display: flex; align-items: center; gap: 8px; padding: 4px 0;'
+                    + (exists ? ' color: var(--text-muted);' : ' color: var(--text-primary); cursor: pointer;');
+
+                const box = document.createElement('input');
+                box.type = 'checkbox';
+                box.className = 'move-user-checkbox';
+                box.value = user.id;
+                box.disabled = exists;
+
+                const text = document.createElement('span');
+                text.textContent = (user.name || '') + (exists ? ' (уже есть)' : '');
+
+                row.append(box, text);
+                listEl.appendChild(row);
+            });
+
+            if (listEl.childElementCount === 0) {
+                const empty = document.createElement('div');
+                empty.textContent = 'В этом году сотрудников нет';
+                listEl.appendChild(empty);
+                return 0;
+            }
+
+            const allRow = document.createElement('label');
+            allRow.style.cssText = 'display: flex; align-items: center; gap: 8px; padding: 6px 0 0; margin-top: 6px; border-top: 1px solid var(--border-color); color: var(--text-secondary); cursor: pointer;';
+
+            const allBox = document.createElement('input');
+            allBox.type = 'checkbox';
+
+            const allText = document.createElement('span');
+            allText.textContent = 'Отметить всех';
+
+            allBox.addEventListener('change', () => {
+                listEl.querySelectorAll('.move-user-checkbox').forEach(box => {
+                    if (!box.disabled) box.checked = allBox.checked;
+                });
+            });
+
+            allRow.append(allBox, allText);
+            listEl.appendChild(allRow);
+
+            return available;
+        };
+
+        const selectedUsers = () => {
+            const ids = new Set([...listEl.querySelectorAll('.move-user-checkbox')]
+                .filter(box => box.checked && !box.disabled)
+                .map(box => box.value));
+
+            return sourceUsers.filter(user => ids.has(user.id));
+        };
+
+        // Какие группы нужны при переносе и каких нет в целевом году
+        const prepareGroups = async (sourceYear, targetYear, cards) => {
+            const sourceGroups = await readGroupsOfYear(sourceYear);
+            const targetGroups = await readGroupsOfYear(targetYear);
+
+            const sourceById = new Map(sourceGroups.map(group => [group.id, group]));
+            const targetByName = new Map(targetGroups.map(group => [group.name.trim().toLowerCase(), group]));
+
+            const needed = new Map();
+            cards.forEach(card => {
+                const group = card.groupId ? sourceById.get(card.groupId) : null;
+                if (group) needed.set(group.name.trim().toLowerCase(), group);
+            });
+
+            return {
+                sourceById,
+                targetByName,
+                toCreate: [...needed.values()].filter(group => !targetByName.has(group.name.trim().toLowerCase())),
+                targetMaxOrder: targetGroups.reduce((max, group) => Math.max(max, group.order || 0), 0)
+            };
+        };
+
+        // Список обновляем при смене годов и при открытии формы
+        const reload = async () => {
+            noteEl.className = 'groups-mass-note';
+            noteEl.textContent = 'Отметьте сотрудников и нажмите «Проверить»';
+            runBtn.disabled = true;
+
+            if (!await readYears()) {
+                listEl.textContent = 'Выберите разные годы';
+                return;
+            }
+
+            if (buildRows() === 0) {
+                noteError('Переносить нечего: в целевом году уже есть все сотрудники этого года');
+            }
+        };
+
+        // «Проверить»: показываем, что именно добавится
+        const describe = async () => {
+            runBtn.disabled = true;
+            if (!await readYears()) return;
+
+            const cards = selectedUsers();
+            if (cards.length === 0) {
+                noteError('Отметьте хотя бы одного сотрудника');
+                return;
+            }
+
+            const sourceYear = Number(sourceSelect.value);
+            const targetYear = Number(targetSelect.value);
+
+            let groups = null;
+            if (withGroupsBox.checked) {
+                try {
+                    groups = await prepareGroups(sourceYear, targetYear, cards);
+                } catch (err) {
+                    console.error('[groups] не удалось прочитать группы года:', err);
+                }
+            }
+
+            noteEl.className = 'groups-mass-note';
+            noteEl.textContent = `К переносу в ${targetYear}: ${cards.length} `
+                + plural(cards.length, 'сотрудник', 'сотрудника', 'сотрудников')
+                + (groups && groups.toCreate.length > 0
+                    ? `. Добавим групп: ${groups.toCreate.length} (${groups.toCreate.map(g => `«${g.name}»`).join(', ')})`
+                    : '');
+
+            runBtn.disabled = false;
+        };
+
+        runBtn.addEventListener('click', async () => {
+            const cards = selectedUsers();
+            if (cards.length === 0) return;
+
+            const sourceYear = Number(sourceSelect.value);
+            const targetYear = Number(targetSelect.value);
+
+            const question = `Перенести в ${targetYear} год из ${sourceYear}?`
+                + `\n\nОтмечено сотрудников: ${cards.length}. Отпуска не переносятся.`;
+
+            if (!confirm(question)) return;
+
+            runBtn.disabled = true;
+            runBtn.textContent = 'Переносим…';
+
+            try {
+                // Сначала группы (если нужно), потом сами карточки
+                const groupMap = {};   // id группы источника → id группы в целевом году
+                let groupsAdded = 0;
+
+                if (withGroupsBox.checked) {
+                    const prepared = await prepareGroups(sourceYear, targetYear, cards);
+                    const targetIdByName = new Map(
+                        [...prepared.targetByName.values()].map(group => [group.name.trim().toLowerCase(), group.id])
+                    );
+
+                    let order = prepared.targetMaxOrder;
+
+                    for (const group of prepared.toCreate) {
+                        order += 1;
+
+                        const newId = await createGroupIn(targetYear, {
+                            name: group.name,
+                            color: group.color,
+                            showIfEmpty: group.showIfEmpty,
+                            order
+                        });
+
+                        if (newId) {
+                            targetIdByName.set(group.name.trim().toLowerCase(), newId);
+                            groupsAdded += 1;
+                        }
+                    }
+
+                    cards.forEach(card => {
+                        const group = card.groupId ? prepared.sourceById.get(card.groupId) : null;
+                        if (!group) return;
+
+                        const targetId = targetIdByName.get(group.name.trim().toLowerCase());
+                        if (targetId) groupMap[card.groupId] = targetId;
+                    });
+                }
+
+                let added = 0;
+                const failed = [];
+
+                for (const [index, user] of cards.entries()) {
+                    // Карточку копируем как есть, отпуска начинаем с нуля
+                    const card = {
+                        name: user.name || '',
+                        profile: user.profile || {},
+                        color: user.color || '#808080',
+                        groupId: groupMap[user.groupId] || '',
+                        order: Date.now() + index,
+                        isHidden: user.isHidden === true,
+                        isVisible: user.isVisible !== false,
+                        vacations: []
+                    };
+
+                    if (user.claimedBy) card.claimedBy = user.claimedBy;
+                    if (user.plannedRole) card.plannedRole = user.plannedRole;
+                    if (user.isAdmin === true) card.isAdmin = true;
+
+                    try {
+                        await window.firestore.setDoc(
+                            window.firestore.doc(window.db, 'vacationData_v2', String(targetYear), 'users', user.id),
+                            card
+                        );
+                        added += 1;
+                    } catch (err) {
+                        console.error('[groups] не удалось перенести сотрудника:', user.name, err);
+                        failed.push(user.name);
+                    }
+                }
+
+                logEvent({
+                    action: 'user.copy',
+                    level: 'warn',
+                    message: `Перенёс сотрудников из ${sourceYear} в ${targetYear}: ${added}`,
+                    details: {
+                        fromYear: sourceYear,
+                        toYear: targetYear,
+                        added,
+                        groups: groupsAdded,
+                        failed: failed.length
+                    }
+                });
+
+                const hint = targetYear === state.year
+                    ? ''
+                    : ` Они появятся, когда переключитесь на ${targetYear} год.`;
+
+                alert(`Перенесено сотрудников: ${added}`
+                    + (groupsAdded > 0 ? `. Добавлено групп: ${groupsAdded}` : '')
+                    + (failed.length > 0 ? `. Не удалось: ${failed.length}` : '')
+                    + hint);
+
+                renderGroupsList();
+            } catch (err) {
+                console.error('[groups] не удалось перенести сотрудников:', err);
+                noteError('Не удалось перенести сотрудников');
+                runBtn.textContent = 'Перенести';
+                runBtn.disabled = false;
+            }
+        });
+
+        sourceSelect.addEventListener('change', reload);
+        targetSelect.addEventListener('change', reload);
+        form.querySelector('#btn-move-check').addEventListener('click', describe);
+        form.querySelector('#btn-move-cancel').addEventListener('click', renderGroupsList);
+
+        reload();
     }
 
     function renderMassAssignForm() {

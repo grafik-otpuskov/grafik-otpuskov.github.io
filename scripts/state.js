@@ -319,6 +319,20 @@ export async function readGroupsOfYear(year) {
     return groups;
 }
 
+// Только чтение: карточки сотрудников другого года — для переноса в текущий год.
+// Нужны все поля: переносим карточку как есть (кроме отпусков — они по годам).
+export async function readUsersOfYear(year) {
+    const snapshot = await window.firestore.getDocs(usersCollection(year));
+    const users = [];
+
+    snapshot.forEach(doc => {
+        users.push({ id: doc.id, ...(doc.data() || {}) });
+    });
+
+    users.sort((a, b) => (a.order || 0) - (b.order || 0));
+    return users;
+}
+
 export async function updateGroup(groupId, data) {
     const docRef = window.firestore.doc(window.db, "vacationData_v2", String(state.year), "groups", groupId);
     try {
