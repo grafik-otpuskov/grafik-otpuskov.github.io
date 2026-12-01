@@ -163,10 +163,11 @@ function requestRender() {
                 ? `<input type="color" class="group-color-picker-inline" value="${group.color}" title="Изменить цвет группы">`
                 : `<div class="group-color-picker-inline" style="background: ${group.color}; cursor: default;" title="Цвет группы (меняет администратор)"></div>`);
 
-        // Видимость сотрудников группы — личные «глаза». Кнопка в шапке группы
-        // скрывает/показывает сразу всех, чтобы не прокликивать каждого.
-        const groupMembers = usersInGroup.map(user => user.id);
+        // Видимость сотрудников группы — личные «глаза». Состояние считаем по всей
+        // группе (жёлтый = видна часть), а действие применяем к показанным: при поиске
+        // или фильтре по месяцу в панели видно не всех, и трогать скрытых нельзя.
         const eyeState = getGroupEyeState(isUngrouped ? 'ungrouped' : group.id);
+        const eyeTitle = eyeState.title + (usersInGroup.length !== eyeState.total ? ' · только показанные' : '');
 
         groupBlock.dataset.groupHidden = eyeState.dim ? 'true' : 'false';
 
@@ -175,7 +176,7 @@ function requestRender() {
             <div class="group-name">${group.name} (${usersInGroup.length})</div>
             <div class="group-actions">
                 <button class="btn_icon toggle-group-btn" title="Свернуть/Развернуть">▼</button>
-                <button class="btn_icon btn_icon-group toggle-group-visibility" title="${eyeState.title}" style="color: ${eyeState.color}">
+                <button class="btn_icon btn_icon-group toggle-group-visibility" title="${eyeTitle}" style="color: ${eyeState.color}">
                     ${eyeState.icon}
                 </button>
             </div>
@@ -184,10 +185,17 @@ function requestRender() {
         groupHeader.querySelector('.toggle-group-visibility').addEventListener('click', (e) => {
             e.stopPropagation();
 
-            // Считаем состояние и список участников в момент клика по ВСЕМ сотрудникам
-            // группы (а не только по прошедшим фильтр/поиск) — иначе глаз «не выключает»
-            const current = getGroupEyeState(isUngrouped ? 'ungrouped' : group.id);
-            current.memberIds.forEach(id => setUserHidden(id, current.allVisible));
+            // Действуем по тем, кто сейчас показан в панели: если активен поиск или
+            // фильтр по месяцу, «глаз» не должен включать скрытых ими сотрудников
+            const displayedIds = [...groupUsersContainer.querySelectorAll('.form__user')]
+                .map(node => node.id.replace('user-card-', ''))
+                .filter(Boolean);
+
+            if (displayedIds.length === 0) return;
+
+            // Все показанные видимы — скрываем их, иначе показываем
+            const show = !displayedIds.every(id => !isUserHidden(id));
+            displayedIds.forEach(id => setUserHidden(id, show));
 
             requestRender();
             updateCalendarVacations();
