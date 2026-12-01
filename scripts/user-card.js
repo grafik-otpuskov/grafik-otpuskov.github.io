@@ -1,6 +1,7 @@
 // scripts/user-card.js
 import { state, discardPendingRemote } from './state.js';
-import { getCalendarDays, getWorkingDays, validateInternalOverlap, getExternalOverlaps, getIconEye, getIconEyeOff, getIconWarning, getIconDrag, getIconProfile, countDaysFromYearStart } from './utils.js';
+import { getCalendarDays, getWorkingDays, getLeaveDays, validateInternalOverlap, getExternalOverlaps, getIconEye, getIconEyeOff, getIconWarning, getIconDrag, getIconProfile, countDaysFromYearStart } from './utils.js';
+import { countHolidays } from './holidays.js';
 import { highlightUserVacations, clearUserVacationHighlight, highlightVacationPeriod, clearVacationPeriodHighlight, getHighlightedVacationId, scrollToVacationPeriod, isUserShownOnCalendar } from './calendar-grid.js';
 import { canEditUser, canManageUsers, isAdminCard } from './auth.js';
 import { isUserHidden, isGroupHidden, toggleUserHidden, setUserHidden, getOverlapScope, getUserCollapsed, setUserCollapsed } from './view-prefs.js';
@@ -79,6 +80,17 @@ window.addEventListener('pagehide', flushPendingSavesNow);
 
 // Отпуска всегда идут по дате начала (пустые даты — в конец).
 // Поэтому ручное перетаскивание периодов больше не нужно.
+// Подпись периода: календарные и рабочие дни. Нерабочие праздничные дни не
+// входят в рабочие (ст. 120 ТК РФ): если праздник попал в отпуск, показываем
+// это отдельно — отпуск продлевается, а норма дней не расходуется.
+function formatVacationDays(vacation) {
+    const calendar = getCalendarDays(vacation.startDate, vacation.endDate);
+    const working = getWorkingDays(vacation.startDate, vacation.endDate);
+    const holidays = countHolidays(vacation.startDate, vacation.endDate);
+
+    return `${calendar} кал. / ${working} раб.` + (holidays > 0 ? ` · праздничных: ${holidays}` : '');
+}
+
 function sortVacations(user) {
     if (!Array.isArray(user.vacations)) return;
 
@@ -223,7 +235,7 @@ function getBalance(user) {
     const vacations = (user.vacations || [])
         .filter(vac => vac.startDate && vac.endDate && vac.endDate >= vac.startDate);
 
-    const total = vacations.reduce((sum, vac) => sum + getCalendarDays(vac.startDate, vac.endDate), 0);
+    const total = vacations.reduce((sum, vac) => sum + getLeaveDays(vac.startDate, vac.endDate), 0);
     const diff = total - entitlement;
 
     // Отпуска ещё не планировали — отдельное спокойное состояние
@@ -555,11 +567,13 @@ export function renderUserCard(user, requestRender, updateCalendarVacations) {
         // Итого по сотруднику + валидация по ТК. Ничего не запрещаем —
         // просто пишем в предупреждения то же, что шаблон Excel пишет в «Примечание».
         const refreshSummary = () => {
+            // В норму считаем дни отпуска: нерабочие праздничные дни в отпуск
+            // не входят и норму не расходуют (ст. 120 ТК РФ)
             const parts = displayVacations
                 .filter(v => v.startDate && v.endDate && v.endDate >= v.startDate)
-                .map(v => getCalendarDays(v.startDate, v.endDate));
+                .map(v => getLeaveDays(v.startDate, v.endDate));
 
-            const totalCalDays = parts.reduce((sum, n) => sum + n, 0);
+            const totalLeaveDays = parts.reduce((sum, n) => sum + n, 0);
             const totalWorkDays = displayVacations.reduce((sum, v) => sum + getWorkingDays(v.startDate, v.endDate), 0);
 
             const profile = getProfile(user);
@@ -571,7 +585,7 @@ export function renderUserCard(user, requestRender, updateCalendarVacations) {
 
             totalsEl.style.display = 'flex';
             totalsEl.innerHTML = `
-                    <span title="Основной ${profile.annualDays} + северный ${profile.northernDays} + ненормированный ${profile.irregularDays}">Календарных: <b>${totalCalDays}</b> / ${entitlement}</span>
+                    <span title="Основной ${profile.annualDays} + северный ${profile.northernDays} + ненормированный ${profile.irregularDays}">Дней отпуска: <b>${totalLeaveDays}</b> / ${entitlement}</span>
                     <span>Рабочих: <b>${totalWorkDays}</b></span>
                 `;
 
@@ -580,7 +594,7 @@ export function renderUserCard(user, requestRender, updateCalendarVacations) {
             if (parental) {
                 alerts.push({ text: 'В отпуске по уходу за ребенком — норму не считаем', error: false });
             } else if (parts.length > 0) {
-                const diff = totalCalDays - entitlement;
+                const diff = totalLeaveDays - entitlement;
                 if (diff > 0) alerts.push({ text: formatOverDays(diff), error: true });
                 else if (diff < 0) alerts.push({ text: formatShortDays(-diff), error: false });
             }
@@ -617,7 +631,7 @@ export function renderUserCard(user, requestRender, updateCalendarVacations) {
                     <input type="date" class="form__date" min="${state.year}-01-01" max="${state.year}-12-31" value="${vac.endDate || ''}"${editable ? '' : ' disabled'} />
                 </div>
                 <div class="form__vacation-info">
-                    <span class="form__vacation-days">${getCalendarDays(vac.startDate, vac.endDate)} кал. / ${getWorkingDays(vac.startDate, vac.endDate)} раб.</span>
+                    <span class="form__vacation-days">${formatVacationDays(vac)}</span>
                     ${editable ? '<button type="button" class="btn_icon delete" title="Удалить">✕</button>' : ''}
                 </div>
             `;
@@ -631,7 +645,7 @@ export function renderUserCard(user, requestRender, updateCalendarVacations) {
                 scheduleSave(user.id, user);
                 updateCalendarVacations();
                 refreshProblems();
-                vacDiv.querySelector('.form__vacation-days').textContent = `${getCalendarDays(vac.startDate, vac.endDate)} кал. / ${getWorkingDays(vac.startDate, vac.endDate)} раб.`;
+                vacDiv.querySelector('.form__vacation-days').textContent = formatVacationDays(vac);
                 refreshSummary();
             });
 
@@ -641,7 +655,7 @@ export function renderUserCard(user, requestRender, updateCalendarVacations) {
                 scheduleSave(user.id, user);
                 updateCalendarVacations();
                 refreshProblems();
-                vacDiv.querySelector('.form__vacation-days').textContent = `${getCalendarDays(vac.startDate, vac.endDate)} кал. / ${getWorkingDays(vac.startDate, vac.endDate)} раб.`;
+                vacDiv.querySelector('.form__vacation-days').textContent = formatVacationDays(vac);
                 refreshSummary();
             });
 

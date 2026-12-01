@@ -8,7 +8,7 @@ import {
     getProfile, getEntitlement, isParentalLeave,
     formatOverDays, formatShortDays, toTemplateDate, composeFullName, stripAutoNotes
 } from './profile.js';
-import { getCalendarDays } from './utils.js';
+import { getLeaveDays } from './utils.js';
 
 const TEMPLATE_URL = './templates/vacation-template.xlsx';
 const SHEET_PATH = 'xl/worksheets/sheet1.xml';
@@ -82,7 +82,8 @@ export function buildExportRows(users) {
             .filter(v => v.startDate && v.endDate && v.endDate >= v.startDate)
             .sort((a, b) => String(a.startDate).localeCompare(String(b.startDate)));
 
-        const totalDays = vacations.reduce((sum, v) => sum + getCalendarDays(v.startDate, v.endDate), 0);
+        // Дни отпуска без нерабочих праздничных дней (ст. 120 ТК РФ)
+        const totalDays = vacations.reduce((sum, v) => sum + getLeaveDays(v.startDate, v.endDate), 0);
         const entitlement = getEntitlement(profile);
 
         // Превышение/недостача — в примечание, формулировками как в шаблоне.
@@ -136,7 +137,7 @@ export function buildExportRows(users) {
                 J: index === 0 ? profile.annualDays : null,
                 K: index === 0 ? profile.northernDays : null,
                 L: index === 0 ? profile.irregularDays : null,
-                M: getCalendarDays(vacation.startDate, vacation.endDate),
+                M: getLeaveDays(vacation.startDate, vacation.endDate),
                 N: toExcelSerial(vacation.startDate),
                 O: toExcelSerial(vacation.endDate),
                 P: index === 0 ? note : ''

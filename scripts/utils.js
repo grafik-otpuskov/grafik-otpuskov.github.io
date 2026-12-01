@@ -1,5 +1,7 @@
 // scripts/utils.js
 
+import { countHolidays, isHoliday } from './holidays.js';
+
 export const getCalendarDays = (startStr, endStr) => {
     if (!startStr || !endStr) return 0;
     const start = new Date(startStr); const end = new Date(endStr);
@@ -7,12 +9,19 @@ export const getCalendarDays = (startStr, endStr) => {
     return Math.floor((end - start) / (1000 * 3600 * 24)) + 1;
 };
 
+// Дни отпуска по ТК: нерабочие праздничные дни в отпуск не входят (ст. 120),
+// поэтому период с праздником «расходует» меньше дней нормы. Календарных дней
+// в периоде при этом столько же, сколько и было — отпуск просто продлевается.
+export const getLeaveDays = (startStr, endStr) =>
+    Math.max(0, getCalendarDays(startStr, endStr) - countHolidays(startStr, endStr));
+
+// Рабочие дни: без выходных (сб, вс) и без нерабочих праздничных дней
 export const getWorkingDays = (startStr, endStr) => {
     if (!startStr || !endStr) return 0;
     let count = 0; const start = new Date(startStr); const end = new Date(endStr);
     if (end < start) return 0;
     for (let d = new Date(start); d <= end; d.setDate(d.getDate() + 1)) {
-        if (d.getDay() !== 0 && d.getDay() !== 6) count++;
+        if (d.getDay() !== 0 && d.getDay() !== 6 && !isHoliday(d)) count++;
     }
     return count;
 };
