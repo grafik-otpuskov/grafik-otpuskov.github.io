@@ -344,6 +344,15 @@ function matchesQuery(user, query) {
     return haystack.includes(query);
 }
 
+// Подсказка у выбора роли: если роль назначена заранее, а аккаунта ещё нет,
+// администратор должен видеть, что она пока не применена
+function pendingRoleHint(user) {
+    if (accountOf(user.id)) return '';
+    if (!user.plannedRole && !user.isAdmin) return '';
+
+    return ' title="Роль назначена заранее: применится, когда человек получит доступ, или нажмите «Применить роли»"';
+}
+
 function rowHtml(user) {
     const profile = user.profile || {};
     const role = roleOf(user.id);
@@ -358,7 +367,7 @@ function rowHtml(user) {
             <td>${escapeHtml(profile.personnelNumber || '—')}</td>
             <td>${escapeHtml(groupNames[user.groupId] || 'Без группы')}</td>
             <td>${escapeHtml(emailOf(user) || '—')}</td>
-            <td><select class="year-select admin-table__role" id="role-${escapeHtml(user.id)}">${options}</select></td>
+            <td><select class="year-select admin-table__role" id="role-${escapeHtml(user.id)}"${pendingRoleHint(user)}>${options}</select></td>
             <td class="admin-table__actions">
                 <button type="button" class="btn btn_small" id="reset-${escapeHtml(user.id)}">Письмо для пароля</button>
                 ${(accountOf(user.id) || user.claimedBy) ? `<button type="button" class="btn btn_small" id="unbind-${escapeHtml(user.id)}">Освободить</button>` : ''}
@@ -662,16 +671,24 @@ async function changeRole(user, role) {
     if (select) select.disabled = true;
 
     try {
-        const account = accountOf(user.id);
+        // Аккаунт ищем не только по привязке карточки: она могла не оформиться —
+        // человек пропустил привязку или карточка осталась в другом году
+        const account = findAccountForUser(user);
 
         if (account) {
-            await setEmployeeRole(user.id, nextRole);
+            await window.firestore.setDoc(
+                window.firestore.doc(window.db, 'access', account.uid),
+                { role: nextRole },
+                { merge: true }
+            );
+
             access[account.uid] = { ...(access[account.uid] || {}), role: nextRole };
             account.role = nextRole;
             delete user.plannedRole;
 
             user.isAdmin = nextRole === ROLES.ADMIN;
             await setAdminFlag(user.id, user.isAdmin);
+            await clearPlannedRole(user.id);
 
             showNoticeLong(`Роль «${user.name}»: ${ROLE_LABELS[nextRole]}`);
             renderUsers();
@@ -776,6 +793,7 @@ function buildPanelHtml() {
                     <input type="text" class="profile-form__input" id="admin-search"
                         placeholder="Поиск: ФИО, табельный, группа, почта" autocomplete="off" />
                     <button type="button" class="btn btn_small" id="admin-filters-reset" hidden>Сбросить фильтры</button>
+                    <button type="button" class="btn btn_small" id="admin-apply-roles" title="Применить роли, назначенные заранее">Применить роли</button>
                 </div>
 
                 <div class="admin-panel__table" id="admin-users"></div>
@@ -810,6 +828,25 @@ export async function renderAdminPanel(container) {
 
     const resetFiltersButton = document.getElementById('admin-filters-reset');
     if (resetFiltersButton) resetFiltersButton.addEventListener('click', resetFilters);
+
+    // Принудительно применяем назначенные заранее роли — на случай, когда человек
+    // уже получил доступ, а роль ждёт (раньше это происходило только при загрузке)
+    const applyRolesButton = document.getElementById('admin-apply-roles');
+    if (applyRolesButton) applyRolesButton.addEventListener('click', async () => {
+        applyRolesButton.disabled = true;
+        setStatus('Применяем назначенные роли…');
+
+        try {
+            await loadData();
+            renderUsers();
+            setStatus('Назначенные роли применены, если аккаунты найдены. Проверьте роль в таблице');
+        } catch (error) {
+            console.error('[admin] не удалось применить роли:', error);
+            setStatus(`Не удалось применить роли: ${error.message}`, true);
+        } finally {
+            applyRolesButton.disabled = false;
+        }
+    });
 
     const inviteButton = document.getElementById('invite-code-save');
     if (inviteButton) inviteButton.addEventListener('click', saveInviteCode);
