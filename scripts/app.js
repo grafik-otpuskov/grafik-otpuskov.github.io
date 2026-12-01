@@ -194,8 +194,8 @@ function requestRender() {
             if (displayedIds.length === 0) return;
 
             // Все показанные видимы — скрываем их, иначе показываем
-            const show = !displayedIds.every(id => !isUserHidden(id));
-            displayedIds.forEach(id => setUserHidden(id, show));
+            const hide = displayedIds.every(id => !isUserHidden(id));
+            displayedIds.forEach(id => setUserHidden(id, hide));
 
             requestRender();
             updateCalendarVacations();
