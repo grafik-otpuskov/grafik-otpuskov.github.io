@@ -7,7 +7,7 @@ import { initGroupsUI } from './groups.js';
 import { renderUserCard, scheduleSave, getGroupEyeState } from './user-card.js';
 import { updateCalendarVacations as renderCalendarVacations } from './calendar-grid.js';
 import { getIconEye, getIconEyeOff, canReorder } from './utils.js';
-import { clearSession, getCurrentUserId, isAdmin, isAuthenticated, loadAdminIds, restoreAuthSession, signOutNow } from './auth.js';
+import { clearSession, getCurrentUserId, getCurrentUid, getCurrentUserName, getRole, isAdmin, isAuthenticated, loadAdminIds, restoreAuthSession, saveAuthSession, signOutNow, watchOwnAccess, ROLES } from './auth.js';
 import { isGroupHidden, isUserHidden, setUserHidden, toggleGroupHidden, isGroupCollapsed, setGroupCollapsed, toggleGroupCollapsed, getPersonalOrder, setPersonalOrder, applyFirstRunCollapsedGroups } from './view-prefs.js';
 import { initProfileModal, openProfileModal } from './profile-modal.js';
 import { watchPlannedRoles } from './admin-panel.js';
@@ -647,6 +647,23 @@ function bootApp() {
         initProfileModal();
         initHelp();
 
+        // Роль может измениться, пока приложение открыто: подхватываем сразу, без
+        // перезагрузки и сразу же обновляем права на кнопки
+        watchOwnAccess(access => {
+            const role = access.role || ROLES.USER;
+            if (role === getRole()) return;
+
+            saveAuthSession({
+                uid: getCurrentUid(),
+                employeeId: access.employeeId || '',
+                name: access.name || getCurrentUserName(),
+                role
+            });
+
+            applyAccessRules();
+            showNotice(role === ROLES.ADMIN ? 'Права обновлены: администратор' : 'Права обновлены: сотрудник');
+        });
+
         // Администратор держит приложение открытым: сразу переносим заранее
         // назначенные роли, как только у сотрудника появился аккаунт
         if (isAdmin()) watchPlannedRoles();
@@ -670,6 +687,9 @@ function bootApp() {
 // Сессию всегда восстанавливаем из базы: так роль и привязка к карточке не устаревают
 restoreAuthSession().then(session => {
     if (session) {
+        // Роль в сессии могла устареть (её назначили заранее, пока человек не входил),
+        // поэтому права и кнопки пересчитываем уже по свежим данным из базы
+        applyAccessRules();
         bootApp();
     } else {
         window.location.replace('login.html');

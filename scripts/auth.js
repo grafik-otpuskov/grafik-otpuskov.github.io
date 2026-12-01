@@ -459,6 +459,19 @@ export async function changeLoginEmail(newEmail, currentPassword) {
     return { ok: true, pending: true, email };
 }
 
+// Следим за своим документом доступа: роль могла измениться, пока приложение
+// открыто (например, администратор назначил её заранее, и она применилась).
+export function watchOwnAccess(onChange) {
+    const uid = getCurrentUid();
+    if (!uid) return () => {};
+
+    return window.firestore.onSnapshot(
+        window.firestore.doc(window.db, ACCESS_COLLECTION, uid),
+        snapshot => { if (snapshot.exists()) onChange(snapshot.data() || {}); },
+        error => console.warn('[auth] не удалось следить за своим доступом:', error)
+    );
+}
+
 // --- код приглашения (общий пароль команды) ---
 
 export async function getInviteHash() {
