@@ -218,15 +218,15 @@ function findAccountForUser(user) {
     // иначе можно случайно выдать роль не тому (например, тестовому аккаунту)
     const pick = (list) => (list || []).find(record => !record.employeeId || record.employeeId === user.id) || (list || [])[0] || null;
 
-    // 1) Метка владельца карточки — самый точный признак: её ставит тот, кто занял карточку
+    // 1) Привязка карточки в документе доступа — текущая связь «кто это»
+    const byEmployee = accountOf(user.id);
+    if (byEmployee) return byEmployee;
+
+    // 2) Метка владельца карточки
     if (user.claimedBy) {
         const claimed = records.find(record => record.uid === user.claimedBy);
         if (claimed) return { uid: claimed.uid, role: claimed.role || ROLES.USER };
     }
-
-    // 2) Привязка карточки в документе доступа
-    const byEmployee = accountOf(user.id);
-    if (byEmployee) return byEmployee;
 
     // 3) Почта (она есть и в карточке, и в аккаунте)
     const cardEmail = String((user.profile || {}).email || '').trim().toLowerCase();
@@ -291,33 +291,40 @@ async function applyRoleToUser(user, role) {
 // Роль, назначенную заранее (до получения доступа), применяем, как только появился
 // аккаунт. Пишем прямо в найденный документ доступа — тогда роль применится и когда
 // связь employeeId не успела оформиться (человек пропустил привязку карточки).
+// Приводим роли аккаунтов в соответствие с карточками. «Намерение» администратора
+// живёт на карточке: plannedRole («назначено заранее») или признак isAdmin. Если
+// человек привязался к карточке позже, роль доедет до его аккаунта при следующей
+// проверке: загрузка приложения админа, открытие панели, кнопка «Применить роли».
 async function applyPlannedRoles() {
     for (const user of users) {
-        const planned = user.plannedRole;
-        if (!planned) continue;
+        const intended = user.plannedRole || (user.isAdmin === true ? ROLES.ADMIN : '');
+        if (!intended) continue;
 
         const account = findAccountForUser(user);
 
         if (!account) {
-            // Обычную роль хранить смысла нет — она и так по умолчанию
-            if (planned === ROLES.USER) delete user.plannedRole;
-            else console.info(`[admin] роль «${planned}» для «${user.name}» ждёт: аккаунт ещё не найден`);
+            if (user.plannedRole === ROLES.USER) delete user.plannedRole;
+            else console.info(`[admin] роль «${intended}» для «${user.name}» ждёт: аккаунт ещё не найден`);
             continue;
         }
 
-        if (account.role === planned) {
-            await clearPlannedRole(user.id);
-            delete user.plannedRole;
+        if (account.role === intended) {
+            if (user.plannedRole) {
+                await clearPlannedRole(user.id);
+                delete user.plannedRole;
+            }
             continue;
         }
 
         try {
-            await applyRoleToUser(user, planned);
-            delete user.plannedRole;
-            user.isAdmin = planned === ROLES.ADMIN;
-            await clearPlannedRole(user.id);
+            await applyRoleToUser(user, intended);
+
+            if (user.plannedRole) {
+                await clearPlannedRole(user.id);
+                delete user.plannedRole;
+            }
         } catch (error) {
-            console.warn('[admin] не удалось применить заранее назначенную роль:', error);
+            console.warn('[admin] не удалось применить назначенную роль:', error);
         }
     }
 }
@@ -351,7 +358,9 @@ async function setAdminFlag(employeeId, isAdminValue) {
 // Разовый догон: у карточек, заведённых раньше, поля isAdmin ещё нет
 async function syncAdminFlags() {
     for (const user of users) {
-        const shouldBeAdmin = roleOf(user.id) === ROLES.ADMIN;
+        // Признак администратора отражает намерение: либо роль в аккаунте, либо
+        // назначение, которое ещё ждёт привязки к карточке
+        const shouldBeAdmin = roleOf(user.id) === ROLES.ADMIN || user.plannedRole === ROLES.ADMIN;
         if (Boolean(user.isAdmin) === shouldBeAdmin) continue;
 
         if (await setAdminFlag(user.id, shouldBeAdmin)) user.isAdmin = shouldBeAdmin;
@@ -913,29 +922,32 @@ async function removeUser(user) {
 function buildPanelHtml() {
     return `
         <div class="admin-panel">
-            <div class="admin-panel__section">
-                <div class="admin-panel__title">Сотрудники и роли</div>
+            <div class="help-tabs" id="admin-tabs">
+                <button type="button" class="help-tab help-tab_active" data-tab="staff">Сотрудники и роли</button>
+                <button type="button" class="help-tab" data-tab="access">Доступы</button>
+                <button type="button" class="help-tab" data-tab="invite">Код приглашения</button>
+            </div>
+
+            <div class="admin-panel__section admin-tab" data-tab="staff">
                 <div class="admin-panel__search">
                     <input type="text" class="profile-form__input" id="admin-search"
                         placeholder="Поиск: ФИО, табельный, группа, почта" autocomplete="off" />
                     <button type="button" class="btn btn_small" id="admin-filters-reset" hidden>Сбросить фильтры</button>
-                    <button type="button" class="btn btn_small" id="admin-apply-roles" title="Применить роли, назначенные заранее">Применить роли</button>
+                    <button type="button" class="btn btn_small" id="admin-apply-roles"
+                        title="Применить роли с карточек к аккаунтам">Применить роли</button>
                 </div>
 
                 <div class="admin-panel__table" id="admin-users"></div>
             </div>
 
-            <div class="admin-panel__section">
-                <div class="admin-panel__title">Доступы (аккаунты)</div>
+            <div class="admin-panel__section admin-tab" data-tab="access" hidden>
                 <div class="admin-panel__hint">Все аккаунты, которые могут войти: почта, имя, роль и к какой
                     карточке привязан. Лишние (например, тестовые) доступы можно удалить — вход по этой почте
                     пропадёт, а карточки и отпуска останутся.</div>
                 <div class="admin-panel__table" id="admin-accounts"></div>
             </div>
 
-            <div class="admin-panel__section">
-                <div class="admin-panel__title">Код приглашения</div>
-
+            <div class="admin-panel__section admin-tab" data-tab="invite" hidden>
                 <div class="admin-pass">
                     <label class="admin-pass__label" for="invite-code">Код приглашения</label>
                     <input type="text" class="profile-form__input" id="invite-code"
@@ -952,6 +964,17 @@ function buildPanelHtml() {
     `;
 }
 
+// Вкладки панели: показываем один раздел за раз, чтобы не было простыни
+function showAdminTab(tab) {
+    document.querySelectorAll('#admin-tabs .help-tab').forEach(node => {
+        node.classList.toggle('help-tab_active', node.dataset.tab === tab);
+    });
+
+    document.querySelectorAll('.admin-panel .admin-tab').forEach(node => {
+        node.hidden = node.dataset.tab !== tab;
+    });
+}
+
 export async function renderAdminPanel(container) {
     closeColumnMenu();
     container.innerHTML = buildPanelHtml();
@@ -962,6 +985,14 @@ export async function renderAdminPanel(container) {
 
     const resetFiltersButton = document.getElementById('admin-filters-reset');
     if (resetFiltersButton) resetFiltersButton.addEventListener('click', resetFilters);
+
+    const adminTabs = document.getElementById('admin-tabs');
+    if (adminTabs) {
+        adminTabs.addEventListener('click', (event) => {
+            const button = event.target.closest ? event.target.closest('.help-tab') : null;
+            if (button && button.dataset.tab) showAdminTab(button.dataset.tab);
+        });
+    }
 
     // Принудительно применяем назначенные заранее роли — на случай, когда человек
     // уже получил доступ, а роль ждёт (раньше это происходило только при загрузке)
