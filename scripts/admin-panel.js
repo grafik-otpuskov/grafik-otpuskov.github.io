@@ -221,6 +221,13 @@ function findAccountForUser(user) {
         if (claimed) return { uid: claimed.uid, role: claimed.role || ROLES.USER };
     }
 
+    const cardEmail = String((user.profile || {}).email || '').trim().toLowerCase();
+
+    if (cardEmail) {
+        const byEmail = records.find(record => String(record.email || '').trim().toLowerCase() === cardEmail);
+        if (byEmail) return { uid: byEmail.uid, role: byEmail.role || ROLES.USER };
+    }
+
     const wanted = keyOf(user.name);
 
     if (wanted) {
