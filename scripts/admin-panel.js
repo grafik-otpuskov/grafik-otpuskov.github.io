@@ -206,17 +206,48 @@ export function watchPlannedRoles() {
     });
 }
 
-// Роль, назначенную заранее (до получения доступа), применяем, как только появился аккаунт
+// Аккаунт сотрудника для заранее назначенной роли. Связь ищем по порядку:
+// 1) привязка карточки (employeeId в документе доступа), 2) метка владельца
+// карточки, 3) совпадение ФИО — на случай, когда человек ещё не привязался.
+function findAccountForUser(user) {
+    const byEmployee = accountOf(user.id);
+    if (byEmployee) return byEmployee;
+
+    const records = Object.keys(access).map(uid => ({ uid, ...(access[uid] || {}) }));
+    const keyOf = (value) => String(value || '').trim().toLowerCase().split(/\s+/).filter(Boolean).sort().join(' ');
+
+    if (user.claimedBy) {
+        const claimed = records.find(record => record.uid === user.claimedBy);
+        if (claimed) return { uid: claimed.uid, role: claimed.role || ROLES.USER };
+    }
+
+    const wanted = keyOf(user.name);
+
+    if (wanted) {
+        const byName = records.find(record => {
+            const candidate = keyOf(record.name);
+            return candidate && (candidate === wanted || candidate.includes(wanted) || wanted.includes(candidate));
+        });
+        if (byName) return { uid: byName.uid, role: byName.role || ROLES.USER };
+    }
+
+    return null;
+}
+
+// Роль, назначенную заранее (до получения доступа), применяем, как только появился
+// аккаунт. Пишем прямо в найденный документ доступа — тогда роль применится и когда
+// связь employeeId не успела оформиться (человек пропустил привязку карточки).
 async function applyPlannedRoles() {
     for (const user of users) {
         const planned = user.plannedRole;
         if (!planned) continue;
 
-        const account = accountOf(user.id);
+        const account = findAccountForUser(user);
 
         if (!account) {
             // Обычную роль хранить смысла нет — она и так по умолчанию
             if (planned === ROLES.USER) delete user.plannedRole;
+            else console.info(`[admin] роль «${planned}» для «${user.name}» ждёт: аккаунт ещё не найден`);
             continue;
         }
 
@@ -227,7 +258,12 @@ async function applyPlannedRoles() {
         }
 
         try {
-            await setEmployeeRole(user.id, planned);
+            await window.firestore.setDoc(
+                window.firestore.doc(window.db, 'access', account.uid),
+                { role: planned },
+                { merge: true }
+            );
+
             access[account.uid] = { ...(access[account.uid] || {}), role: planned };
             account.role = planned;
             await clearPlannedRole(user.id);
