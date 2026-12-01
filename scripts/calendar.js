@@ -1,5 +1,8 @@
 // scripts/calendar.js — v2
 
+import { setProductionCalendar } from './holidays.js';
+import { stateEvents } from './state.js';
+
 const months = {
     0: "Январь", 1: "Февраль", 2: "Март", 3: "Апрель",
     4: "Май", 5: "Июнь", 6: "Июль", 7: "Август",
@@ -37,7 +40,16 @@ export function renderCalendar(year, fromMonth = 0, toMonth = 11) {
 
     fetch(`https://isdayoff.ru/api/getdata?year=${year}`, { signal: AbortSignal.timeout(3000) })
         .then(response => response.text())
-        .then(data => applyHolidays(data.split("")))
+        .then(data => {
+            applyHolidays(data.split(""));
+
+            // Эти же данные нужны расчёту: рабочие дни считаем по производственному
+            // календарю (перенесённые выходные, рабочие субботы). Появились впервые —
+            // перерисовываем карточки, чтобы цифры стали верными без перезагрузки.
+            if (setProductionCalendar(year, data)) {
+                stateEvents.dispatchEvent(new Event('statechange'));
+            }
+        })
         .catch(err => console.warn("API isdayoff.ru недоступен.", err));
 }
 

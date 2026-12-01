@@ -1,6 +1,6 @@
 // scripts/utils.js
 
-import { countHolidays, isHoliday } from './holidays.js';
+import { countHolidays, isHoliday, hasProductionCalendar, isProductionDayOff } from './holidays.js';
 
 export const getCalendarDays = (startStr, endStr) => {
     if (!startStr || !endStr) return 0;
@@ -15,13 +15,23 @@ export const getCalendarDays = (startStr, endStr) => {
 export const getLeaveDays = (startStr, endStr) =>
     Math.max(0, getCalendarDays(startStr, endStr) - countHolidays(startStr, endStr));
 
-// Рабочие дни: без выходных (сб, вс) и без нерабочих праздничных дней
+// Рабочий день: если производственный календарь загружен (или есть в кэше), верим
+// ему — он знает про перенесённые выходные и рабочие субботы. Пока данных нет,
+// считаем сами: суббота, воскресенье и нерабочие праздничные дни — выходные.
+const isWorkingDay = (date) => {
+    if (hasProductionCalendar(date.getFullYear())) return !isProductionDayOff(date);
+
+    const weekday = date.getDay();
+    return weekday !== 0 && weekday !== 6 && !isHoliday(date);
+};
+
+// Рабочие дни: без выходных и нерабочих праздничных дней
 export const getWorkingDays = (startStr, endStr) => {
     if (!startStr || !endStr) return 0;
     let count = 0; const start = new Date(startStr); const end = new Date(endStr);
     if (end < start) return 0;
     for (let d = new Date(start); d <= end; d.setDate(d.getDate() + 1)) {
-        if (d.getDay() !== 0 && d.getDay() !== 6 && !isHoliday(d)) count++;
+        if (isWorkingDay(d)) count++;
     }
     return count;
 };
