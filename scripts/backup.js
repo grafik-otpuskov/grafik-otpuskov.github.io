@@ -27,14 +27,19 @@ export function snapshotFileName(snapshot, label) {
     return `Резервная копия график ${year}${suffix} (${stamp}).json`;
 }
 
-// Слепок текущих данных: то, что можно восстановить вручную
-export function collectSnapshot() {
+// Слепок данных конкретного года: при сбросе не текущего года данные читаем
+export function buildSnapshot(year, users, groups) {
     return {
         createdAt: Date.now(),
-        year: state.year,
-        users: (state.users || []).map(user => JSON.parse(JSON.stringify(user))),
-        groups: (state.groups || []).map(group => ({ ...group }))
+        year: Number(year) || state.year,
+        users: (users || []).map(user => JSON.parse(JSON.stringify(user))),
+        groups: (groups || []).map(group => ({ ...group }))
     };
+}
+
+// Слепок текущих данных: то, что можно восстановить вручную
+export function collectSnapshot() {
+    return buildSnapshot(state.year, state.users, state.groups);
 }
 
 export function snapshotToJson(snapshot) {

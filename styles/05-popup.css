@@ -800,6 +800,28 @@
     color: var(--text-primary);
 }
 
+/* Год, данные которого удаляем: сброс работает по выбранному году, а не по шапке */
+.reset-year {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-size: 13px;
+    color: var(--text-secondary);
+}
+
+.reset-year .year-select {
+    flex: 1;
+    font-size: 13px;
+    padding: 6px 30px 6px 12px;
+}
+
+.reset-hint {
+    margin-top: -6px;
+    font-size: 12px;
+    line-height: 1.45;
+    color: var(--text-muted);
+}
+
 .export-choice_danger {
     color: var(--accent-red);
 }

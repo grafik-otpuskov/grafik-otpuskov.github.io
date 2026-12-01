@@ -315,6 +315,11 @@
         <div class="popup__container popup__container_reset">
             <h2 class="popup__title">Сбросить всё</h2>
             <div class="popup__content">
+                <label class="reset-year">
+                    <span>Год</span>
+                    <select class="year-select" id="reset-year"></select>
+                </label>
+
                 <p class="reset-summary" id="reset-summary"></p>
 
                 <label class="export-choice">
@@ -324,8 +329,10 @@
                     <input type="checkbox" id="reset-download" checked /> Скачать копию на компьютер (JSON)
                 </label>
                 <label class="export-choice">
-                    <input type="checkbox" id="reset-access" /> Также удалить доступы (пароли)
+                    <input type="checkbox" id="reset-access" /> Также удалить доступы (входы сотрудников)
                 </label>
+                <div class="reset-hint">Затронет всех, у кого есть карточка в этом году.
+                    Сотрудникам придётся получить доступ заново, данные других годов останутся.</div>
                 <label class="export-choice export-choice_danger">
                     <input type="checkbox" id="reset-confirm" /> Я понимаю, что данные будут удалены
                 </label>
