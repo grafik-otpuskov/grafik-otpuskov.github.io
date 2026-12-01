@@ -18,6 +18,20 @@
     gap: 10px;
 }
 
+/* Секции-вкладки: display у .admin-panel__section перебивает атрибут hidden,
+   поэтому скрытые разделы нужно гасить явно */
+.admin-panel .admin-tab[hidden] {
+    display: none;
+}
+
+/* Строка вкладок держится сверху, чтобы не уезжала при прокрутке длинной таблицы */
+.admin-panel .help-tabs {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    background: var(--bg-card);
+}
+
 .admin-panel__title {
     font-size: 12px;
     font-weight: 600;
