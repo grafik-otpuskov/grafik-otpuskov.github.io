@@ -236,13 +236,17 @@ function findAccountForUser(user) {
         if (byEmail) return { uid: byEmail.uid, role: byEmail.role || ROLES.USER };
     }
 
-    // 4) Совпадение ФИО
-    const wanted = keyOf(user.name);
+    // 4) Совпадение ФИО. Сравниваем по словам: в карточке есть отчество,
+    // которого в документе доступа обычно нет, и сравнение строк не совпадало.
+    const wordsOf = (value) => keyOf(value).split(' ').filter(Boolean);
+    const containsAll = (words, pool) => words.length > 0 && words.every(word => pool.includes(word));
+    const wantedWords = wordsOf(user.name);
 
-    if (wanted) {
+    if (wantedWords.length) {
         const byName = pick(records.filter(record => {
-            const candidate = keyOf(record.name);
-            return candidate && (candidate === wanted || candidate.includes(wanted) || wanted.includes(candidate));
+            const candidateWords = wordsOf(record.name);
+            return candidateWords.length > 0
+                && (containsAll(wantedWords, candidateWords) || containsAll(candidateWords, wantedWords));
         }));
         if (byName) return { uid: byName.uid, role: byName.role || ROLES.USER };
     }

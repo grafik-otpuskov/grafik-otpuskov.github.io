@@ -599,10 +599,19 @@ async function pickSelf(candidate) {
     const wantedWords = splitWords(pendingSignup ? pendingSignup.name : '');
     const candidateWords = splitWords(candidate.name);
     const containsAll = (words, pool) => words.length > 0 && words.every(word => pool.includes(word));
-    const matches = containsAll(wantedWords, candidateWords) || containsAll(candidateWords, wantedWords);
+    let matches = containsAll(wantedWords, candidateWords) || containsAll(candidateWords, wantedWords);
+
+    // В документе доступа имени может не быть (например, роль назначили заранее).
+    // Тогда сверять нечем: не блокируем наглухо, но просим подтвердить вручную.
+    if (!matches && wantedWords.length === 0) {
+        matches = window.confirm(`В вашем доступе не указано имя. Привязать карточку «${candidate.name}»?`);
+    }
 
     if (!matches) {
-        showError(errorNode, `«${candidate.name}» — это другая карточка. Найдите свою (введите свою фамилию) или нажмите «Меня нет в списке»`);
+        const entered = (pendingSignup && pendingSignup.name) || '';
+        showError(errorNode, entered
+            ? `«${candidate.name}» — это другая карточка. Вы указали «${entered}»: найдите свою или нажмите «Меня нет в списке»`
+            : 'В доступе не указано имя, сверить не удалось. Нажмите «Меня нет в списке» или обратитесь к администратору');
         return;
     }
 
