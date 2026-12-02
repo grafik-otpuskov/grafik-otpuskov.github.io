@@ -11,7 +11,7 @@ import { clearSession, getCurrentUserId, getCurrentUid, getCurrentUserName, getR
 import { isGroupHidden, isUserHidden, setUserHidden, toggleGroupHidden, isGroupCollapsed, setGroupCollapsed, toggleGroupCollapsed, getPersonalOrder, setPersonalOrder, applyFirstRunCollapsedGroups } from './view-prefs.js';
 import { initProfileModal, openProfileModal } from './profile-modal.js';
 import { watchPlannedRoles } from './admin-panel.js';
-import { updateUserChip, initUserChip } from './user-chip.js';
+import { updateUserChip, initUserChip, clearChipCache } from './user-chip.js';
 import { getProfile } from './profile.js';
 import { showNotice } from './notice.js';
 import { MONTH_NAMES, getViewMonth, setViewMonth, filterUsersByViewMonth, getCalendarMonthRange, isViewMonthActive } from './view-month.js';
@@ -574,6 +574,8 @@ document.getElementById('btn-logout').addEventListener('click', async () => {
     logEvent({ action: 'auth.logout', message: 'Вышел из системы' });
     // Выходим и из Firebase, иначе автовход вернёт человека обратно
     await signOutNow();
+    // Кэш чипа привязан к устройству: после выхода его показывать нельзя
+    clearChipCache();
     window.location.href = 'login.html';
 });
 
