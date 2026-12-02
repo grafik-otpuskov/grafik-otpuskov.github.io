@@ -592,10 +592,14 @@ async function pickSelf(candidate) {
     showError(errorNode, '');
 
     // Привязаться можно только к своей карточке: имя должно совпадать с тем,
-    // что человек ввёл при получении доступа. Чужую карточку так не занять.
-    const wanted = normalizeName(pendingSignup ? pendingSignup.name : '');
-    const candidateName = normalizeName(candidate.name);
-    const matches = !!wanted && (candidateName === wanted || candidateName.includes(wanted) || wanted.includes(candidateName));
+    // что человек ввёл при получении доступа. Сравниваем по СЛОВАМ, а не строками:
+    // в карточке обычно есть отчество, которого в форме нет, и из-за него
+    // «Кочеткова Анна» не совпадала с «Кочеткова Анна Игоревна».
+    const splitWords = (value) => normalizeName(value).split(' ').filter(Boolean);
+    const wantedWords = splitWords(pendingSignup ? pendingSignup.name : '');
+    const candidateWords = splitWords(candidate.name);
+    const containsAll = (words, pool) => words.length > 0 && words.every(word => pool.includes(word));
+    const matches = containsAll(wantedWords, candidateWords) || containsAll(candidateWords, wantedWords);
 
     if (!matches) {
         showError(errorNode, `«${candidate.name}» — это другая карточка. Найдите свою (введите свою фамилию) или нажмите «Меня нет в списке»`);
