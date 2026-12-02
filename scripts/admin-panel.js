@@ -8,7 +8,7 @@
 import { state, stateEvents } from './state.js';
 import {
     ROLES, ROLE_LABELS, listAccessRecords, setEmployeeRole, sendResetForEmployee,
-    deleteAccessByEmployee, detachEmployeeFromAccount, setInviteCode, getInviteHash
+    deleteAccessByEmployee, detachEmployeeFromAccount, setInviteCode, getInviteHash, getCurrentUid
 } from './auth.js';
 import { showNoticeLong } from './notice.js';
 import { logEvent } from './log.js';
@@ -548,14 +548,20 @@ function renderAccounts() {
                         ? employee.name
                         : (record.employeeId ? '(карточка не найдена)' : '—');
 
+                    // Свой текущий вход удалять нельзя: человек остался бы без доступа
+                    const isSelf = record.uid === getCurrentUid();
+                    const action = isSelf
+                        ? '<span style="color: var(--text-muted); font-size: 12px;">текущий вход</span>'
+                        : `<button type="button" class="btn btn_small admin-table__delete"
+                                id="account-delete-${escapeHtml(record.uid)}">Удалить доступ</button>`;
+
                     return `<tr>
                         <td>${escapeHtml(record.email || '—')}</td>
                         <td>${escapeHtml(record.name || '—')}</td>
                         <td>${escapeHtml(ROLE_LABELS[record.role] || record.role || '—')}</td>
                         <td>${escapeHtml(card)}</td>
                         <td class="admin-table__actions">
-                            <button type="button" class="btn btn_small admin-table__delete"
-                                id="account-delete-${escapeHtml(record.uid)}">Удалить доступ</button>
+                            ${action}
                         </td>
                     </tr>`;
                 }).join('')}
@@ -572,7 +578,17 @@ function renderAccounts() {
 // Удаляем лишний доступ: вход по этой почте пропадёт, данные графика не трогаем
 async function removeAccount(record) {
     const title = record.email || record.name || record.uid;
-    if (!confirm(`Удалить доступ для «${title}»?\n\nВход по этой почте пропадёт. Карточки и отпуска останутся.`)) return;
+
+    if (record.uid === getCurrentUid()) {
+        setStatus('Это ваш текущий вход: удалить его нельзя — вы потеряете доступ.', true);
+        return;
+    }
+
+    const adminWarning = (record.role === ROLES.ADMIN)
+        ? '\n\nВНИМАНИЕ: у этого аккаунта роль администратора.'
+        : '';
+
+    if (!confirm(`Удалить доступ для «${title}»?${adminWarning}\n\nВход по этой почте пропадёт. Карточки и отпуска останутся.`)) return;
 
     try {
         await window.firestore.deleteDoc(window.firestore.doc(window.db, 'access', record.uid));
@@ -893,6 +909,14 @@ async function resetPassword(user) {
 }
 
 async function removeUser(user) {
+    // Если это карточка текущего входа — удаление снесло бы и свой доступ
+    const ownUid = getCurrentUid();
+    const linkedUid = Object.keys(access).find(uid => (access[uid] || {}).employeeId === user.id);
+    if (ownUid && linkedUid === ownUid) {
+        setStatus('Это ваша карточка: удаление уберёт и ваш доступ. Сначала отвяжите аккаунт в своём профиле.', true);
+        return;
+    }
+
     if (!confirm(`Удалить сотрудника «${user.name}»?\n\nВместе с ним удалятся все отпуска и доступ (пароль).`)) return;
 
     try {

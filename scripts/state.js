@@ -1,5 +1,7 @@
 // state.js — v3 (Группы + Пользователи)
 
+import { showNoticeLong } from './notice.js';
+
 const MIN_YEAR = 2000;
 const MAX_YEAR = 2100;
 
@@ -213,7 +215,7 @@ async function startSubscription(year) {
         emitChange();
 
         // Разовый сбой сети или токена не должен требовать перезагрузки страницы
-        retrySubscription(year);
+        retrySubscription(year, error);
     });
 
     state._unsubscribeGroups = onSnapshot(query(groupsCollection(year)), (snapshot) => {
@@ -242,7 +244,7 @@ async function startSubscription(year) {
         emitChange();
     }, (error) => {
         console.error("[state] Ошибка синхронизации групп:", error);
-        retrySubscription(year);
+        retrySubscription(year, error);
     });
 }
 
@@ -250,8 +252,17 @@ async function startSubscription(year) {
 let retryCount = 0;
 let retryTimer = null;
 
-function retrySubscription(year) {
-    if (retryCount >= 2) return;
+function retrySubscription(year, error) {
+    const denied = !!error && error.code === 'permission-denied';
+
+    if (retryCount >= 2) {
+        // Дальше пробовать бессмысленно: пустой график без объяснения пугает,
+        // поэтому говорим словами, что произошло и что делать.
+        if (denied) {
+            showNoticeLong('Нет доступа к данным графика. Обновите страницу (Ctrl+F5) и войдите заново.');
+        }
+        return;
+    }
 
     retryCount += 1;
     clearTimeout(retryTimer);
