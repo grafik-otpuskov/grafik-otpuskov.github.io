@@ -99,6 +99,10 @@
     padding-bottom: 12px;
     margin-bottom: 12px;
     border-bottom: 1px dashed var(--border-color);
+    /* Людей в отпуске может быть много: прокручиваем список, иначе окно
+       уходит за экран, и до заголовка и крестика не добраться */
+    max-height: 40vh;
+    overflow-y: auto;
 }
 
 .popup__existing-title {
